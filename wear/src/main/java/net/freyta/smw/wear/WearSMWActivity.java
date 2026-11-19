@@ -38,6 +38,24 @@ import java.io.InputStream;
  */
 public class WearSMWActivity extends SDLActivity implements SensorEventListener {
 
+    // Watch: the screen never rotates. SDL asks for a sensor-driven orientation that follows
+    // the game's window shape; ignore it and pin portrait (rotation 0 on a round/square watch;
+    // "nosensor" would keep whatever rotation the lock screen left behind).
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        if (!isWatchDevice()) super.setOrientationBis(w, h, resizable, hint);
+    }
+
+    @Override
+    public void setRequestedOrientation(int requestedOrientation) {
+        super.setRequestedOrientation(isWatchDevice()
+                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : requestedOrientation);
+    }
+
+    private boolean isWatchDevice() {
+        return getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH);
+    }
+
     private WearSmartTouchOverlay touchOverlay;
     private float rotaryAccum = 0f;
     private static final float ROTARY_STEP = 0.8f;
@@ -81,8 +99,14 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
         File dat = new File(externalDir, "smw_assets.dat");
         File sfc = new File(externalDir, "smw.sfc");
 
-        // Se nenhum arquivo de jogo existir, abre a tela de QR Code para transferência
-        if (!dat.exists() && !sfc.exists()) {
+        // O jogo só lê smw_assets.dat; com ele presente a ROM .sfc não é mais usada.
+        if (dat.isFile() && dat.length() > 0) {
+            sfc.delete();
+            return;
+        }
+
+        // Sem smw_assets.dat o jogo não abre: mostra a tela de QR Code para transferência
+        {
             final ViewGroup rootView = getWindow().getDecorView().findViewById(android.R.id.content);
             if (rootView == null) return;
 
@@ -94,7 +118,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
 
             romInbox = new RomInbox(this, externalDir, new RomInbox.Listener() {
                 @Override
-                public void onServerReady(String url, android.graphics.Bitmap qrBitmap) {
+                public void onServerReady(String url, boolean[][] qrBitmap) {
                     if (transferView != null) {
                         transferView.setQrCode(url, qrBitmap);
                     }
@@ -110,7 +134,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
                 @Override
                 public void onFileReceived(File file) {
                     if (transferView != null) {
-                        transferView.setStatus("ROM recebida com sucesso! Reiniciando...", android.graphics.Color.rgb(102, 242, 140));
+                        transferView.setStatus(RomTransferView.okText(), android.graphics.Color.rgb(102, 242, 140));
                     }
                     if (romInbox != null) {
                         romInbox.stop();
@@ -163,7 +187,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
                     copyAssetIfExists("smw_assets.dat", datDest);
                 }
                 File sfcDest = new File(externalDir, "smw.sfc");
-                if (!sfcDest.exists()) {
+                if (!sfcDest.exists() && !datDest.exists()) {
                     copyAssetIfExists("smw.sfc", sfcDest);
                 }
 
