@@ -17,6 +17,34 @@ allprojects {
     }
 }
 
+// Hard rule: no build may carry the ROM or data derived from it (smw_assets.dat). The player
+// sends their own ROM to the watch; only smw_assets.bps (no ROM data) ships in the watch APK.
+// Keep a local smw_assets.dat outside src/ (e.g. wear/dev-local/, gitignored, never packed).
+subprojects {
+    plugins.withId('com.android.application') {
+        def srcDir = project.file('src')
+        def check = tasks.register('checkNoRomAssets') {
+            doLast {
+                def bad = []
+                if (srcDir.isDirectory()) {
+                    srcDir.eachDirRecurse { dir ->
+                        if (dir.name != 'assets') return
+                        dir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                            def n = f.name.toLowerCase(Locale.ROOT)
+                            if (n.endsWith('.sfc') || n.endsWith('.smc') || n.endsWith('.dat')) bad << f
+                        }
+                    }
+                }
+                if (!bad.isEmpty()) {
+                    throw new GradleException('ROM or ROM-derived files must never be packed into an APK. ' +
+                            'Move them out of the assets folder (e.g. to wear/dev-local/):\n  ' + bad.join('\n  '))
+                }
+            }
+        }
+        tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn check }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
