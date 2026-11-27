@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per game: edit these three values. -->
+<resources>
+    <string name="app_name">Super Mario World · Enviar ROM</string>
+    <string name="rominbox_game" translatable="false">Super Mario World</string>
+    <color name="rominbox_accent">#FF4D3D</color>
+    <bool name="rominbox_multi">false</bool>
+</resources>

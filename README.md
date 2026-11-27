@@ -30,6 +30,23 @@ adb connect <WATCH_IP>:<PORT>
 adb install -r wear/build/outputs/apk/debug/wear-debug.apk
 ```
 
+### Sending your ROM to the watch
+No build ever contains the ROM or data derived from it. On first launch the watch shows a transfer
+screen; send your own **Super Mario World (USA)** `.sfc`/`.smc` ROM (a 512-byte copier header is fine)
+or an `smw_assets.dat` built with `restool.py`, through any of:
+
+1. **Wi-Fi**: scan the QR code with a phone/PC on the same network and upload in the browser.
+2. **Watch network**: long-press the QR (or tap when there is no Wi-Fi) to start the watch's own
+   network, join it with the first QR, then open the page from the second one.
+3. **Bluetooth**: the companion phone app (`:companion`, same applicationId and signing key as the watch app).
+
+The watch rebuilds `smw_assets.dat` from the ROM with the bundled `smw_assets.bps` (no ROM data inside),
+checks the CRC32s and deletes the ROM afterwards.
+
+```bash
+./gradlew :companion:assembleDebug   # companion/build/outputs/apk/debug/companion-debug.apk
+```
+
 ---
 
 ## 📱 Android Phone / Tablet Port (`:app`)

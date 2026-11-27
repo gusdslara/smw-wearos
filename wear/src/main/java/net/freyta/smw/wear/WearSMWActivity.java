@@ -72,7 +72,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
     private float lastZ = 9.8f;
     private float lastY = 0f;
 
-    // Primeiro uso: Transferência de ROM via Wi-Fi + QR Code
+    // First run: ROM transfer (Wi-Fi + QR, watch network or companion phone app over Bluetooth)
     private RomInbox romInbox;
     private RomTransferView transferView;
 
@@ -96,69 +96,51 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
         File externalDir = getExternalFilesDir(null);
         if (externalDir == null) return;
 
-        File dat = new File(externalDir, "smw_assets.dat");
-        File sfc = new File(externalDir, "smw.sfc");
+        File dat = new File(externalDir, RomInboxConfig.ASSETS_FILE);
+        new File(externalDir, RomInboxConfig.ASSETS_FILE + ".tmp").delete();  // cut install
 
-        // O jogo só lê smw_assets.dat; com ele presente a ROM .sfc não é mais usada.
+        // The game only reads smw_assets.dat; once it exists a ROM is never kept.
         if (dat.isFile() && dat.length() > 0) {
-            sfc.delete();
+            new File(externalDir, "smw.sfc").delete();
             return;
         }
 
-        // Sem smw_assets.dat o jogo não abre: mostra a tela de QR Code para transferência
-        {
-            final ViewGroup rootView = getWindow().getDecorView().findViewById(android.R.id.content);
-            if (rootView == null) return;
+        final ViewGroup rootView = getWindow().getDecorView().findViewById(android.R.id.content);
+        if (rootView == null) return;
 
-            transferView = new RomTransferView(this);
-            rootView.addView(transferView, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-            ));
+        // Without smw_assets.dat the native game would stop in Die() (a blocking dialog over this
+        // screen). Keep the SDL surface hidden so its thread never starts until the restart.
+        if (SDLActivity.mSurface != null) SDLActivity.mSurface.setVisibility(View.GONE);
 
-            romInbox = new RomInbox(this, externalDir, new RomInbox.Listener() {
-                @Override
-                public void onServerReady(String url, boolean[][] qrBitmap) {
-                    if (transferView != null) {
-                        transferView.setQrCode(url, qrBitmap);
-                    }
-                }
+        // First run: ROM transfer screen (Wi-Fi QR, watch network or the companion phone app).
+        transferView = new RomTransferView(this);
+        rootView.addView(transferView, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        transferView.bringToFront();
 
-                @Override
-                public void onProgress(int percent) {
-                    if (transferView != null) {
-                        transferView.setProgress(percent);
-                    }
-                }
+        RomInboxConfig.init(this);
+        romInbox = new RomInbox(this, externalDir, transferView.listener(file -> {
+            if (romInbox != null) romInbox.stop();
+            // Restart in a fresh process so SDL starts with the new assets (SDL2 cannot be
+            // started twice in one process). The delay lets the page/phone see "done" first.
+            rootView.postDelayed(() -> {
+                android.content.Intent restart = android.content.Intent.makeRestartActivityTask(
+                        new android.content.ComponentName(this, WearSMWActivity.class));
+                startActivity(restart);
+                finishAffinity();
+                Runtime.getRuntime().exit(0);
+            }, 1200);
+        }));
+        transferView.bind(romInbox);
+        romInbox.start();
+    }
 
-                @Override
-                public void onFileReceived(File file) {
-                    if (transferView != null) {
-                        transferView.setStatus(RomTransferView.okText(), android.graphics.Color.rgb(102, 242, 140));
-                    }
-                    if (romInbox != null) {
-                        romInbox.stop();
-                    }
-                    // Reinicia a atividade para o SDL carregar os novos assets
-                    rootView.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            android.content.Intent intent = getIntent();
-                            finish();
-                            startActivity(intent);
-                        }
-                    }, 1200);
-                }
-
-                @Override
-                public void onError(String msg) {
-                    if (transferView != null) {
-                        transferView.setStatus(msg, android.graphics.Color.rgb(255, 115, 102));
-                    }
-                }
-            });
-            romInbox.start();
-        }
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (romInbox != null) romInbox.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     private void setupWearFiles() {
@@ -171,25 +153,16 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
             File savesFolder = new File(externalDir, "saves");
             File savesRef = new File(savesFolder, "ref");
             File playthrough = new File(externalDir, "playthrough");
-            File datNotice = new File(externalDir, "PLACE smw_assets.dat HERE");
 
             savesFolder.mkdirs();
             savesRef.mkdirs();
             playthrough.mkdirs();
+            // Leftover from older builds that asked for the file by hand.
+            new File(externalDir, "PLACE smw_assets.dat HERE").delete();
 
+            // No build ever carries the ROM or smw_assets.dat: they only come from the player.
             try {
-                datNotice.createNewFile();
                 AssetCopyUtil.copyAssetsToExternal(this, "saves/ref", savesRef.getAbsolutePath());
-
-                // Se houver smw_assets.dat ou smw.sfc empacotados nos assets (build de dev), copia automaticamente
-                File datDest = new File(externalDir, "smw_assets.dat");
-                if (!datDest.exists()) {
-                    copyAssetIfExists("smw_assets.dat", datDest);
-                }
-                File sfcDest = new File(externalDir, "smw.sfc");
-                if (!sfcDest.exists() && !datDest.exists()) {
-                    copyAssetIfExists("smw.sfc", sfcDest);
-                }
 
                 if (!configFile.exists()) {
                     try (InputStream in = getAssets().open("smw.ini");
@@ -204,19 +177,6 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
             } catch (IOException e) {
                 e.printStackTrace();
             }
-        }
-    }
-
-    private void copyAssetIfExists(String assetName, File destFile) {
-        try (InputStream in = getAssets().open(assetName);
-             FileOutputStream out = new FileOutputStream(destFile)) {
-            byte[] buf = new byte[8192];
-            int len;
-            while ((len = in.read(buf)) > 0) {
-                out.write(buf, 0, len);
-            }
-        } catch (IOException ignored) {
-            // Em builds de produção sem a ROM embutida, não faz nada e usará RomInbox / QR Code
         }
     }
 
@@ -286,6 +246,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
 
     @Override
     public void onSensorChanged(SensorEvent event) {
+        if (transferView != null) return;  // transfer screen: the game is not running
         if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             // NUNCA disparar pulo por acelerômetro enquanto o usuário estiver tocando na tela
             // ou acabou de tocar (protege contra pulos acidentais ao caminhar)
@@ -323,7 +284,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && transferView == null) {
             SDLActivity.onNativeKeyDown(WearSmartTouchOverlay.KEY_START);
             return true;
         }
@@ -332,7 +293,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && transferView == null) {
             SDLActivity.onNativeKeyUp(WearSmartTouchOverlay.KEY_START);
             return true;
         }

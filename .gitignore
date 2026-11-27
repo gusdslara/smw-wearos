@@ -37,8 +37,13 @@ google-services.json
 # Visual Studio Code
 .vscode/
 
-# SMW assets
+# SMW assets: never commit or pack the ROM or data derived from it (smw_assets.bps is fine).
 smw_assets.dat
+*.sfc
+*.smc
+wear/dev-local/
+wear/src/main/assets/*.dat
+!wear/src/main/assets/smw_assets.bps
 # Python cache
 __pycache__/
 *.pyc

@@ -98,10 +98,7 @@ public class MainActivity extends SDLActivity{
                 // Create a file object for the config file
                 File configFile = new File(externalDir, "smw.ini");
 
-                // Uncomment this line to automatically copy the smw_assets
-                // to the required folder. smw_assets.dat must be in the assets folder already
-                // File smwAssets = new File(externalDir, "smw_assets.dat");
-
+                // smw_assets.dat is never bundled in the APK: the player places their own copy here.
                 File datNotice = new File(externalDir, "PLACE smw_assets.dat HERE");
 
                 File saves_folder = new File(externalDir+ File.separator + "saves");
@@ -134,20 +131,6 @@ public class MainActivity extends SDLActivity{
                         // Write configuration data to configFile
                         writeDataToFile(configFile,inputStream);
                     }
-
-                    // Copy the smw_assets.dat to the external dir
-                    // Note: Uncomment these lines to copy smw_assets to the correct folder
-//                    if (smwAssets.createNewFile()) {
-//                        InputStream inputStream;
-//                        try {
-//                          inputStream = getAssets().open("smw_assets.dat");
-//                        } catch (IOException e) {
-//                            e.printStackTrace();
-//                            return;
-//                        }
-//                        // Write the data to file
-//                        writeDataToFile(smwAssets, inputStream);
-//                    }
 
                 } catch (IOException e) {
                     e.printStackTrace();
