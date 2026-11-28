@@ -22,6 +22,8 @@ if(SMW_SYSTEM_SDL2)
     list(PREPEND SMW_SDL_LIBS SDL2::SDL2main)
   endif()
 else()
+  # SDL 2.28 still declares cmake_minimum_required < 3.5, which CMake 4 rejects.
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
   set(SDL_SHARED OFF CACHE BOOL "" FORCE)
   set(SDL_STATIC ON CACHE BOOL "" FORCE)
   set(SDL_TEST OFF CACHE BOOL "" FORCE)
