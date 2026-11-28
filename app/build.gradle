@@ -32,6 +32,9 @@ android {
             path 'jni/Android.mk'
         }
     }
+    buildFeatures {
+        buildConfig true
+    }
     lint {
         abortOnError false
     }
