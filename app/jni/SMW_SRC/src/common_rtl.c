@@ -402,7 +402,7 @@ void StateRecorder_StopReplay(StateRecorder *sr) {
 // Allow us to read from external path
 SDL_RWops* SDL_RWFromFileInExternal(const char *filename, const char *mode) {
   // Get the external storage path
-  const char* externalDir = SDL_AndroidGetExternalStoragePath();
+  const char* externalDir = SmwDataDir();
 
   if (externalDir) {
     // Create a file path for the config file in the external storage directory
@@ -595,11 +595,15 @@ void RtlSaveLoad(int cmd, int slot) {
       return;
     }
     RtlLoadFromFile(rwops, cmd == kSaveLoad_Replay);
+#ifdef __ANDROID__
     SDL_AndroidShowToast("State loaded", 0, 0, 0, 0);
+#endif
     SDL_RWclose(rwops);
   } else {
     RtlSaveSnapshot(name, false);
+#ifdef __ANDROID__
     SDL_AndroidShowToast("State saved", 0, 0, 0, 0);
+#endif
   }
 }
 

@@ -4,6 +4,17 @@
 #include <stdarg.h>
 #include <SDL.h>
 
+// Directory that holds smw.ini, smw_assets.dat, saves and snapshots.
+// Android: the app's external files dir. Elsewhere: the current directory
+// (desktop: where smw.ini is found; iOS: the app's Documents folder).
+const char *SmwDataDir(void) {
+#ifdef __ANDROID__
+  return SDL_AndroidGetExternalStoragePath();
+#else
+  return ".";
+#endif
+}
+
 char *NextDelim(char **s, int sep) {
   char *r = *s;
   if (r) {
@@ -60,7 +71,7 @@ const char *StringStartsWithNoCase(const char *a, const char *b) {
 
 //This was added to read from the external data dir. Android/data/net.freyta.smw
 uint8_t *ReadWholeFile(const char *name, size_t *length) {
-  const char* externalDir = SDL_AndroidGetExternalStoragePath();
+  const char* externalDir = SmwDataDir();
 
   if (externalDir) {
     // Create a file path for the config file in the external storage directory
@@ -367,4 +378,4 @@ uint8 *ApplyBps(const uint8 *src, size_t src_size_in,
   if (crc32(dst, dst_size) != *(uint32 *)(bps_end + 4))
     return NULL;
   return dst;
-}
+}

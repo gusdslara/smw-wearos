@@ -12,15 +12,14 @@ android {
         applicationId 'net.freyta.smw.wear'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.0.0'
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            // Like :wear, release is left unsigned here: sign both APKs with the same key
-            // (debug builds already share the local debug keystore).
+            // Signed by the root build.gradle with the same release key as :wear.
         }
     }
 
