@@ -24,6 +24,7 @@ void ByteArray_AppendData(ByteArray *arr, const uint8 *data, size_t data_size);
 void ByteArray_AppendByte(ByteArray *arr, uint8 v);
 
 uint8 *ReadWholeFile(const char *name, size_t *length);
+const char *SmwDataDir(void);
 char *NextDelim(char **s, int sep);
 char *NextLineStripComments(char **s);
 char *NextPossiblyQuotedString(char **s);
@@ -38,4 +39,4 @@ char *ReplaceFilenameWithNewPath(const char *old_path, const char *new_path);
 uint8 *ApplyBps(const uint8 *src, size_t src_size_in,
   const uint8 *bps, size_t bps_size, size_t *length_out);
 
-#endif  // ZELDA3_UTIL_H_
+#endif  // ZELDA3_UTIL_H_

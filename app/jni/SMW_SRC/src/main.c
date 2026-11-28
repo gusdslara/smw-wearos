@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <SDL.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #ifdef _WIN32
 #include "platform/win32/volume_control.h"
 #include <direct.h>
@@ -340,6 +343,36 @@ void MkDir(const char *s) {
 int main(int argc, char** argv) {
 #ifdef __SWITCH__
   SwitchImpl_Init();
+#endif
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  // iOS: everything (smw.ini, smw.sfc / smw_assets.dat, saves) lives in the
+  // app's Documents folder, which is exposed in the Files app.
+  {
+    const char *home = getenv("HOME");
+    char docs[1024];
+    if (home) {
+      snprintf(docs, sizeof(docs), "%s/Documents", home);
+      int err = chdir(docs);
+      (void)err;
+    }
+    // Seed Documents with the default config and the BPS patch from the app bundle.
+    char *base = SDL_GetBasePath();
+    static const char *const kSeedFiles[] = { "smw.ini", "smw_assets.bps" };
+    for (int i = 0; base && i < 2; i++) {
+      FILE *exists = fopen(kSeedFiles[i], "rb");
+      if (exists) { fclose(exists); continue; }
+      char src[1024];
+      snprintf(src, sizeof(src), "%s%s", base, kSeedFiles[i]);
+      FILE *in = fopen(src, "rb"), *out = in ? fopen(kSeedFiles[i], "wb") : NULL;
+      char chunk[8192];
+      size_t n;
+      while (out && (n = fread(chunk, 1, sizeof(chunk), in)) > 0)
+        fwrite(chunk, 1, n, out);
+      if (out) fclose(out);
+      if (in) fclose(in);
+    }
+    SDL_free(base);
+  }
 #endif
   argc--, argv++;
   const char *config_file = NULL;
