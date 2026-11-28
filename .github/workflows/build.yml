@@ -1,0 +1,167 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
+
+jobs:
+  android:
+    name: Android (watch, companion, phone)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install NDK 25.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+      - name: Decode release keystore (only if the secret is configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.SMW_KEYSTORE_BASE64 }}
+        if: ${{ env.KEYSTORE_B64 != '' }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "SMW_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build APKs
+        env:
+          SMW_STORE_PASSWORD: ${{ secrets.SMW_STORE_PASSWORD }}
+          SMW_KEY_ALIAS: ${{ secrets.SMW_KEY_ALIAS }}
+          SMW_KEY_PASSWORD: ${{ secrets.SMW_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon :wear:assembleRelease :companion:assembleRelease :app:assembleRelease
+      - name: Collect APKs and check for ROM data
+        run: |
+          mkdir -p dist
+          suffix=-unsigned; [ -n "${SMW_STORE_FILE:-}" ] && suffix=
+          for m in wear companion app; do
+            apk=$(ls $m/build/outputs/apk/release/*.apk | head -1)
+            case $m in wear) n=watch;; companion) n=phone-companion;; app) n=phone-game;; esac
+            cp "$apk" "dist/smw-${n}-${VERSION}${suffix}.apk"
+          done
+          for f in dist/*.apk; do
+            if unzip -l "$f" | grep -Ei '\.(sfc|smc|dat)$'; then echo "::error::ROM data found in $f"; exit 1; fi
+          done
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            cmake: -DSMW_SYSTEM_SDL2=ON
+          - name: windows-x64
+            os: windows-latest
+            cmake: -A x64
+          - name: macos-universal
+            os: macos-latest
+            cmake: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2 (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Configure
+        shell: bash
+        run: cmake -S desktop -B build-desktop -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
+      - name: Build
+        run: cmake --build build-desktop --config Release --parallel
+      - name: Package
+        shell: bash
+        run: |
+          d="smw-${VERSION}-${{ matrix.name }}"
+          mkdir -p "$d" dist
+          if [ "$RUNNER_OS" = Windows ]; then cp build-desktop/Release/smw.exe "$d/"; else cp build-desktop/smw "$d/"; fi
+          cp app/jni/SMW_SRC/smw.ini wear/src/main/assets/smw_assets.bps "$d/"
+          cp LICENSE THIRD_PARTY_NOTICES.md "$d/"
+          cp docs/DESKTOP.md "$d/README.md"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "dist/$d.zip" "$d" > /dev/null; else tar czf "dist/$d.tar.gz" "$d"; fi
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: dist/*
+
+  ios:
+    name: iOS (unsigned .ipa)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: |
+          v="${VERSION#v}"; [ "$v" = dev ] && v=0.0.0
+          cmake -S desktop -B build-ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DSMW_VERSION="$v"
+      - name: Build
+        run: |
+          cmake --build build-ios --config Release --target smw -- \
+            -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package .ipa
+        run: |
+          app=$(find build-ios -name 'SMW.app' -type d -path '*Release-iphoneos*' | head -1)
+          echo "App bundle: $app"; ls -la "$app"
+          mkdir -p Payload dist
+          cp -R "$app" Payload/
+          zip -qry "dist/smw-${VERSION}-ios-unsigned.ipa" Payload
+          if unzip -l dist/*.ipa | grep -Ei '\.(sfc|smc|dat)$'; then echo "::error::ROM data in ipa"; exit 1; fi
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: dist/*.ipa
+
+  release:
+    name: GitHub Release (draft)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, desktop, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd artifacts
+          # Unsigned APKs cannot be installed; release-signed ones are attached separately
+          # when the signing secret is not configured.
+          rm -f *-unsigned.apk
+          sha256sum * | tee SHA256SUMS.txt
+      - name: Create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="docs/release-notes/${GITHUB_REF_NAME}.md"
+          [ -f "$notes" ] || notes=/dev/null
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" artifacts/* --draft \
+              --title "Super Mario World for Wear OS ${GITHUB_REF_NAME}" --notes-file "$notes"
+          fi

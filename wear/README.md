@@ -3,7 +3,7 @@
 A native C/C++ port of **Super Mario World** (SNES) running smoothly on **Wear OS smartwatches** (Samsung Galaxy Watch 4/5/6/7/Ultra, Google Pixel Watch 1/2/3, Xiaomi Watch 2, etc.), based on the native decompilation `snesrev/smw` and Android wrapper `freyta/smw-android`.
 
 <p align="center">
-  <img src="watch_smw_jump_demo.png" alt="Super Mario World on Wear OS with Accelerometer High Jump and Smart Controls" width="800">
+  <img src="../docs/watch_smw_jump_demo.png" alt="Super Mario World on Wear OS with Accelerometer High Jump and Smart Controls" width="800">
 </p>
 
 ---
@@ -41,10 +41,10 @@ adb connect <WATCH_IP>:<PORT>
 adb install -r wear/build/outputs/apk/debug/wear-debug.apk
 ```
 
-### 3. Game Asset Setup
-Extract the `smw.dat` file from your legally owned ROM and place it into:
-`/storage/emulated/0/Android/data/net.freyta.smw/files/smw.dat`
-Running the app once automatically creates the target folder.
+### 3. Send your ROM
+On first launch the watch shows a transfer screen (Wi-Fi + QR code, the watch's own network, or the
+companion phone app). See [Send your ROM to the watch](../README.md#send-your-rom-to-the-watch).
+No build contains the ROM or data derived from it.
 
 ---
 

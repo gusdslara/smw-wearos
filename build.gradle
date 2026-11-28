@@ -20,8 +20,43 @@ allprojects {
 // Hard rule: no build may carry the ROM or data derived from it (smw_assets.dat). The player
 // sends their own ROM to the watch; only smw_assets.bps (no ROM data) ships in the watch APK.
 // Keep a local smw_assets.dat outside src/ (e.g. wear/dev-local/, gitignored, never packed).
+// Release signing. All three APKs share one key (the watch app and its phone companion MUST,
+// for the Wear OS Data Layer). The key never lives in the repo: point SMW_SIGNING_PROPERTIES at a
+// properties file (storeFile, storePassword, keyAlias, keyPassword); default is
+// ~/dev/keystores/smw-wearos/release.properties. CI can pass the same four values as
+// SMW_STORE_FILE / SMW_STORE_PASSWORD / SMW_KEY_ALIAS / SMW_KEY_PASSWORD env vars.
+// Without a key, release APKs are built unsigned.
+def loadSigning() {
+    def env = System.getenv()
+    if (env.SMW_STORE_FILE && file(env.SMW_STORE_FILE).exists()) {
+        return [storeFile: env.SMW_STORE_FILE, storePassword: env.SMW_STORE_PASSWORD,
+                keyAlias: env.SMW_KEY_ALIAS, keyPassword: env.SMW_KEY_PASSWORD]
+    }
+    def path = env.SMW_SIGNING_PROPERTIES ?: "${System.getProperty('user.home')}/dev/keystores/smw-wearos/release.properties"
+    def f = file(path)
+    if (!f.exists()) return null
+    def props = new Properties()
+    f.withInputStream { props.load(it) }
+    return props.storeFile && file(props.storeFile).exists() ? props : null
+}
+ext.smwSigning = loadSigning()
+
 subprojects {
     plugins.withId('com.android.application') {
+        if (rootProject.ext.smwSigning != null) {
+            def s = rootProject.ext.smwSigning
+            android {
+                signingConfigs {
+                    release {
+                        storeFile file(s.storeFile)
+                        storePassword s.storePassword
+                        keyAlias s.keyAlias
+                        keyPassword s.keyPassword
+                    }
+                }
+                buildTypes.release.signingConfig signingConfigs.release
+            }
+        }
         def srcDir = project.file('src')
         def check = tasks.register('checkNoRomAssets') {
             doLast {
