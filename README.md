@@ -2,15 +2,15 @@
 
 <p align="center">
   A native port of the <a href="https://github.com/snesrev/smw">snesrev/smw</a> C reimplementation of
-  <em>Super Mario World</em> (SNES) to <b>Wear OS smartwatches</b>, with a phone companion app,
-  a standalone Android build and plain SDL2 builds for Linux, Windows, macOS and iOS.
+  <em>Super Mario World</em> (SNES) to <b>Wear OS smartwatches</b>, with a phone companion app
+  to send your ROM to the watch.
 </p>
 
 <p align="center">
   <a href="https://github.com/gusdslara/smw-wearos/actions/workflows/build.yml"><img alt="Build" src="https://github.com/gusdslara/smw-wearos/actions/workflows/build.yml/badge.svg"></a>
   <a href="https://github.com/gusdslara/smw-wearos/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gusdslara/smw-wearos?sort=semver"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Wear%20OS%20%7C%20Android%20%7C%20Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20iOS-555">
+  <img alt="Platform: Wear OS" src="https://img.shields.io/badge/platform-Wear%20OS-555">
 </p>
 
 <p align="center">
@@ -32,15 +32,15 @@
 Grab the files from the [latest release](https://github.com/gusdslara/smw-wearos/releases/latest).
 Each release has a `SHA256SUMS.txt`.
 
-| Platform | File | Notes |
+| Device | File | Notes |
 |---|---|---|
-| Wear OS watch (Wear OS 3+, API 30) | `smw-watch-<version>.apk` | The main app |
-| Android phone, companion | `smw-phone-companion-<version>.apk` | Optional: sends your ROM to the watch over Wi-Fi or Bluetooth |
-| Android phone / tablet, game | `smw-phone-game-<version>.apk` | Standalone game with on-screen buttons |
-| Linux x86_64 | `smw-<version>-linux-x86_64.tar.gz` | Needs the SDL2 runtime |
-| Windows x64 | `smw-<version>-windows-x64.zip` | SDL2 statically linked |
-| macOS (Apple silicon + Intel) | `smw-<version>-macos-universal.tar.gz` | Not notarised |
-| iOS / iPadOS 13+ | `smw-<version>-ios-unsigned.ipa` | Unsigned, for sideloading; needs a game controller |
+| Wear OS watch (Wear OS 3+, API 30) | `smw-watch-<version>.apk` | The game |
+| Android phone (optional) | `smw-phone-companion-<version>.apk` | Sends your ROM to the watch over Wi-Fi or Bluetooth |
+
+This fork publishes only what it adds: the Wear OS app and its companion. For the phone/tablet
+game use [freyta/smw-android](https://github.com/freyta/smw-android); for PC use
+[snesrev/smw](https://github.com/snesrev/smw). Both can also be built from this repository
+(see [Building from source](#building-from-source)).
 
 ## Wear OS
 
@@ -60,12 +60,12 @@ Tested on Galaxy Watch and Pixel Watch class devices (round screens).
 2. Install the watch APK:
    ```bash
    adb connect <watch-ip>:<port>
-   adb install smw-watch-v1.0.0.apk
+   adb install smw-watch-v1.0.1.apk
    ```
    [Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2) or
    [Bugjaeger](https://play.google.com/store/apps/details?id=eu.sisik.hackendebug) work too if you
    prefer to install from a phone.
-3. Optional: install `smw-phone-companion-v1.0.0.apk` on the paired phone (`adb install` or open the
+3. Optional: install `smw-phone-companion-v1.0.1.apk` on the paired phone (`adb install` or open the
    file on the phone).
 
 ### Send your ROM to the watch
@@ -73,42 +73,22 @@ Tested on Galaxy Watch and Pixel Watch class devices (round screens).
 On first launch the watch shows a transfer screen. Send your own *Super Mario World (USA)* ROM
 (`.sfc`/`.smc`, a 512-byte copier header is fine) or an `smw_assets.dat`, by any of:
 
-1. **Wi-Fi**: scan the QR code with a phone or computer on the same network and upload the file in the browser.
-2. **Watch network**: long-press the QR (or tap it when there is no Wi-Fi) to start the watch's own
-   network, join it with the first QR code, then open the page from the second one.
+1. **Wi-Fi**: scan the QR code with a phone or computer on the same network and upload the file in the
+   browser. No app needed.
+2. **No Wi-Fi at all**: when the watch finds no Wi-Fi for 10 s it opens its own network (you can also
+   hold the QR to start it). Scan the first QR with the phone camera to join it, tap the watch, then
+   scan the second QR to open the upload page. No app and no internet needed.
 3. **Companion app**: pick the file on the phone; it uses Wi-Fi when it can reach the watch and Bluetooth otherwise.
 
-The watch rebuilds `smw_assets.dat` from the ROM with the bundled `smw_assets.bps` patch (which holds no
-ROM data), checks the CRC32s, then deletes the ROM.
-
-## Android phone game
-
-Copy `smw_assets.dat` (made with `assets/restool.py`), or `smw.sfc` (unheadered) together with
-[`smw_assets.bps`](wear/src/main/assets/smw_assets.bps), to
-`Android/data/net.freyta.smw/files/` on the phone (USB file transfer or a file manager that can open
-that folder), then start the app. Open the app once first so the folder exists.
-
-## Desktop (Linux, Windows, macOS)
-
-Unpack the archive, put your unheadered ROM next to the binary as `smw.sfc`, and run `smw`.
-Controls, platform notes and options are in [docs/DESKTOP.md](docs/DESKTOP.md); settings live in `smw.ini`.
-
-## iOS / iPadOS (unsigned, sideload)
-
-The `.ipa` is built on GitHub Actions without a signature. Sign and install it yourself with
-[AltStore](https://altstore.io/), [Sideloadly](https://sideloadly.io/), TrollStore or on a
-jailbroken device.
-
-1. Install the `.ipa` and open the app once (it will stop with an error, which is expected).
-2. In the **Files** app go to *On My iPhone → SMW* and copy your unheadered ROM there as `smw.sfc`
-   (or an `smw_assets.dat`).
-3. Connect an MFi, Xbox or PlayStation controller and start the app again.
-
-There are no touch controls on iOS yet, so a game controller (or a Bluetooth keyboard) is required.
+The transfer keeps going with the watch or phone screen off or locked, and a dropped connection resumes
+where it stopped. The watch rebuilds `smw_assets.dat` from the ROM with the bundled `smw_assets.bps`
+patch (which holds no ROM data), checks the CRC32s, then deletes the ROM. If the ROM arrived with the
+screen off, the game starts the next time you open the app.
 
 ## Building from source
 
 Requirements: JDK 17, Android SDK 34, NDK `25.2.9519653`, CMake ≥ 3.16.
+The desktop and iOS targets and the phone game are kept building in CI but are not released.
 
 ```bash
 # Android: watch, companion and phone game
@@ -156,7 +136,7 @@ Keep a local `smw_assets.dat` for testing in `wear/dev-local/` (git-ignored).
 ## Legal
 
 This project is not affiliated with, endorsed by or sponsored by Nintendo. *Super Mario World*, *Mario*
-and related names are trademarks of Nintendo. The binaries contain re-implemented game code but **no ROM,
+and related names are trademarks of Nintendo. The watch app contains re-implemented game code but **no ROM,
 graphics, music or other game data**; you need your own legally obtained copy of the game to play.
 Do not open issues asking for ROMs.
 
