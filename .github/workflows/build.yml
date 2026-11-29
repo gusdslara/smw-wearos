@@ -142,26 +142,32 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # Releases carry only what this fork adds: the Wear OS watch app and its phone companion.
+      # The phone game (upstream freyta/smw-android) and the desktop/iOS builds of the core
+      # (upstream snesrev/smw) are built above as CI checks only.
       - uses: actions/download-artifact@v4
         with:
+          name: android
           path: artifacts
-          merge-multiple: true
       - name: Checksums
         run: |
           cd artifacts
           # Unsigned APKs cannot be installed; release-signed ones are attached separately
           # when the signing secret is not configured.
-          rm -f *-unsigned.apk
-          sha256sum * | tee SHA256SUMS.txt
+          rm -f *-unsigned.apk smw-phone-game-*.apk
+          if ls *.apk > /dev/null 2>&1; then sha256sum *.apk | tee SHA256SUMS.txt; fi
+          ls -la
       - name: Create or update the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes="docs/release-notes/${GITHUB_REF_NAME}.md"
           [ -f "$notes" ] || notes=/dev/null
+          shopt -s nullglob
+          files=(artifacts/*)
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
+            [ ${#files[@]} -gt 0 ] && gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" artifacts/* --draft \
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft \
               --title "Super Mario World for Wear OS ${GITHUB_REF_NAME}" --notes-file "$notes"
           fi

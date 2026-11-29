@@ -67,8 +67,14 @@ bool g_new_ppu = true;
 bool g_other_image = true;
 struct SpcPlayer *g_spc_player;
 
-static uint8_t g_pixels[256 * 4 * 240];
-static uint8_t g_my_pixels[256 * 4 * 240];
+// The PPU writes whole uint32 pixels: keep the buffer word-aligned (ARM32 faults otherwise).
+#if defined(_MSC_VER)
+#define SMW_ALIGN16 __declspec(align(16))
+#else
+#define SMW_ALIGN16 __attribute__((aligned(16)))
+#endif
+static SMW_ALIGN16 uint8_t g_pixels[256 * 4 * 240];
+static SMW_ALIGN16 uint8_t g_my_pixels[256 * 4 * 240];
 
 int g_got_mismatch_count;
 
