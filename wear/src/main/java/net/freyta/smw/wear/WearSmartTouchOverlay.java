@@ -31,9 +31,10 @@ import java.util.Map;
  *   <li>While one finger walks or runs, a second finger presses B (right) or A (left) at once and
  *       holds it for as long as it touches (hold = higher jump).</li>
  * </ul>
- * <b>Joystick</b>: stick at the bottom left (push to the rim = run), B (lower right) and A (upper
- * right) with a gap between them, L / START / R on the top rim. Every finger works independently,
- * so walk + run + jump + spin can be combined.
+ * <b>Joystick</b>: a floating stick appears wherever the thumb lands on the left side (push it to
+ * the edge = run). A and B sit on the right rim like a SNES pad (A outer, B below) with a gap
+ * between them. L / START / R on the top rim, SELECT on the bottom rim; rim labels only show
+ * when touched. Every finger works independently, so walk + run + jump + spin can be combined.
  *
  * <b>Menu</b>: swipe up from the bottom edge, or hold the top centre (Galaxy watches keep a
  * swipe down from the top for their quick settings). Control layout, zoom, wrist jump on/off, SELECT.
@@ -83,11 +84,11 @@ public class WearSmartTouchOverlay extends View {
     private static final long FLASH_MS = 280;
 
     // Joystick layout (fractions of R from the centre).
-    private static final float JOY_X = -0.40f, JOY_Y = 0.36f, JOY_R = 0.27f;
-    private static final float B_X = 0.47f, B_Y = 0.26f;
-    private static final float A_X = 0.40f, A_Y = -0.27f;
+    private static final float JOY_R = 0.28f;          // floating stick radius
+    private static final float B_X = 0.45f, B_Y = 0.50f;
+    private static final float A_X = 0.76f, A_Y = 0.02f;
     private static final float BTN_R = 0.20f;          // drawn radius
-    private static final float BTN_HIT = 0.25f;        // hit radius (the gap between B and A stays dead)
+    private static final float BTN_HIT = 0.24f;        // hit radius (the gap between B and A stays dead)
 
     private final SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -118,6 +119,7 @@ public class WearSmartTouchOverlay extends View {
     private int dirH, dirV;          // held horizontal / vertical keys (0 = none)
     private boolean running;         // Y held by deflection
     private float knobX, knobY;      // joystick knob offset for drawing (fraction of JOY_R)
+    private float stickX, stickY;    // floating stick centre while a finger holds it
 
     private final Map<String, Long> flashes = new HashMap<>();
     private boolean isArmJumpHolding;
@@ -309,14 +311,15 @@ public class WearSmartTouchOverlay extends View {
                     break;
                 }
                 t.fromBottom = y > cy + MENU_EDGE * R && Math.abs(x - cx) < 0.45f * R;
-                if (t.fromBottom && mode == MODE_JOYSTICK) { t.kind = K_IGNORED; break; }  // only a pull
+                if (t.fromBottom && mode == MODE_JOYSTICK) { t.kind = K_TOP; break; }  // SELECT, or pull up = menu
                 if (mode == MODE_JOYSTICK) {
                     String b = joyButtonAt(x, y, cx, cy, R);
                     if (b != null) { holdButton(t, b); break; }
                     boolean stickFree = true;
                     for (Touch o : touches.values()) if (o.kind == K_STICK) stickFree = false;
-                    if (stickFree && x < cx + 0.05f * R && y > cy - 0.30f * R) {
-                        t.kind = K_STICK;
+                    if (stickFree && x < cx + 0.05f * R) {
+                        t.kind = K_STICK;  // floating: the stick is centred where the thumb lands
+                        stickX = x; stickY = y;
                         stickTo(t, cx, cy, R);
                     } else {
                         t.kind = K_IGNORED;
@@ -388,11 +391,14 @@ public class WearSmartTouchOverlay extends View {
     }
 
     private void stickTo(Touch t, float cx, float cy, float R) {
-        float bx = cx + JOY_X * R, by = cy + JOY_Y * R, max = JOY_R * R;
-        float dx = t.x - bx, dy = t.y - by;
+        float max = JOY_R * R;
+        float dx = t.x - stickX, dy = t.y - stickY;
         float d = (float) Math.sqrt(dx * dx + dy * dy);
-        float k = d > max ? max / d : 1f;
-        knobX = dx * k / max; knobY = dy * k / max;
+        if (d > max) {  // the stick follows the thumb past its rim, so reversing stays quick
+            stickX = t.x - dx / d * max; stickY = t.y - dy / d * max;
+            dx = t.x - stickX; dy = t.y - stickY;
+        }
+        knobX = dx / max; knobY = dy / max;
         steer(dx, dy, max);
     }
 
@@ -411,7 +417,7 @@ public class WearSmartTouchOverlay extends View {
                 break;
             case K_TOP:
                 if (Math.abs(t.y - t.y0) < SWIPE * R && Math.abs(t.x - t.x0) < SWIPE * R) {
-                    String b = topButtonAt(t.x0, cx, R);
+                    String b = t.fromBottom ? "SELECT" : topButtonAt(t.x0, cx, R);
                     tapKey(keyFor(b), b);
                 }
                 break;
@@ -510,20 +516,25 @@ public class WearSmartTouchOverlay extends View {
 
         if (mode == MODE_JOYSTICK) {
             // Stick base + knob.
-            float bx = cx + JOY_X * R, by = cy + JOY_Y * R, jr = JOY_R * R;
-            fill.setColor(Color.argb(55, 255, 255, 255));
-            c.drawCircle(bx, by, jr, fill);
-            stroke.setStrokeWidth(Math.max(2f, R * 0.012f));
-            stroke.setColor(running ? Color.argb(200, 255, 180, 0) : Color.argb(110, 255, 255, 255));
-            c.drawCircle(bx, by, jr, stroke);
-            fill.setColor(Color.argb(150, 255, 255, 255));
-            c.drawCircle(bx + knobX * jr, by + knobY * jr, jr * 0.42f, fill);
+            // Floating stick: only drawn while a thumb holds it.
+            boolean stickHeld = false;
+            for (Touch t : touches.values()) if (t.kind == K_STICK) stickHeld = true;
+            if (stickHeld) {
+                float bx = stickX, by = stickY, jr = JOY_R * R;
+                fill.setColor(Color.argb(55, 255, 255, 255));
+                c.drawCircle(bx, by, jr, fill);
+                stroke.setStrokeWidth(Math.max(2f, R * 0.012f));
+                stroke.setColor(running ? Color.argb(200, 255, 180, 0) : Color.argb(110, 255, 255, 255));
+                c.drawCircle(bx, by, jr, stroke);
+                fill.setColor(Color.argb(150, 255, 255, 255));
+                c.drawCircle(bx + knobX * jr, by + knobY * jr, jr * 0.42f, fill);
+            }
             animating |= drawRound(c, "B", cx + B_X * R, cy + B_Y * R, BTN_R * R, Color.rgb(255, 115, 102), now);
             animating |= drawRound(c, "A", cx + A_X * R, cy + A_Y * R, BTN_R * R, Color.rgb(102, 242, 140), now);
         }
 
         // Rim arcs: flash on press (always visible for promo shots).
-        String[] labels = mode == MODE_JOYSTICK ? new String[]{"L", "START", "R"} : new String[]{"L", "SELECT", "R", "A", "B", "START", "RUN"};
+        String[] labels = mode == MODE_JOYSTICK ? new String[]{"L", "START", "R", "SELECT"} : new String[]{"L", "SELECT", "R", "A", "B", "START", "RUN"};
         for (String label : labels) animating |= drawArc(c, label, cx, cy, R, now);
 
         // Gesture mode: direction arc while walking.
@@ -568,7 +579,7 @@ public class WearSmartTouchOverlay extends View {
         switch (label) {
             case "L": angle = -135; color = Color.rgb(255, 217, 89); break;
             case "R": angle = -45; color = Color.rgb(255, 217, 89); break;
-            case "SELECT": angle = -90; color = Color.rgb(217, 158, 255); break;
+            case "SELECT": angle = mode == MODE_JOYSTICK ? 90 : -90; color = Color.rgb(217, 158, 255); break;
             case "START": angle = mode == MODE_JOYSTICK ? -90 : 90; color = Color.rgb(115, 184, 255); break;
             case "B": angle = 0; color = Color.rgb(255, 115, 102); break;
             case "A": angle = 180; color = Color.rgb(102, 242, 140); break;
