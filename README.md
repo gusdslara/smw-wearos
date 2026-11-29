@@ -46,12 +46,18 @@ game use [freyta/smw-android](https://github.com/freyta/smw-android); for PC use
 
 Tested on Galaxy Watch and Pixel Watch class devices (round screens).
 
-- **Wrist-flick jump**: flick your arm upward for a full jump. A 600 ms touch guard keeps finger
-  movement from triggering it.
-- **One-finger d-pad**: the anchor follows your thumb, so it never covers the action.
-- **Two-finger run**: slide with two fingers to steer while `Y` is held (run, carry shells).
-- **Rim buttons**: `B` (left half, jump), `A` (right half, spin jump), `L`/`R` (top, camera),
-  `SELECT` (top centre, reserve item), `START` (bottom centre, pause).
+Two control modes. Swipe down from the top edge to open the menu: switch the mode, change the
+zoom, turn the wrist jump on or off, or press `SELECT`. The game pauses while the menu is open,
+and the watch reopens in the last mode you used.
+
+- **Gestures** (default): drag anywhere to walk; the anchor follows your thumb. Push all the way to
+  run (`Y`). Tap the right half for `B` (jump) and the left half for `A` (spin jump), even with a
+  second finger while you walk and run. `L` / `SELECT` / `R` sit on the top edge, `START` at the bottom.
+- **Joystick**: a fixed stick at the bottom left, `B` and `A` on the right with a dead gap between
+  them so a thumb does not hit both. `L` / `START` / `R` on the top edge. Every finger works on
+  its own, so you can steer, run and jump at once.
+- **Wrist-flick jump**: flick your arm upward for a full jump, also while walking. It is ignored
+  for a moment after you press a button, and it can be turned off in the menu.
 - **Rotating crown / bezel** for the world map and menus, and light haptic feedback.
 
 ### Install
