@@ -46,8 +46,8 @@ game use [freyta/smw-android](https://github.com/freyta/smw-android); for PC use
 
 Tested on Galaxy Watch and Pixel Watch class devices (round screens).
 
-Two control modes. Swipe down from the top edge to open the menu: switch the mode, change the
-zoom, turn the wrist jump on or off, or press `SELECT`. The game pauses while the menu is open,
+Two control modes. Swipe up from the bottom edge (or hold the top centre) to open the menu:
+switch the mode, change the zoom, turn the wrist jump on or off, or press `SELECT`. The game pauses while the menu is open,
 and the watch reopens in the last mode you used.
 
 - **Gestures** (default): drag anywhere to walk; the anchor follows your thumb. Push all the way to

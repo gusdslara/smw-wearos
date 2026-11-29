@@ -35,7 +35,8 @@ import java.util.Map;
  * right) with a gap between them, L / START / R on the top rim. Every finger works independently,
  * so walk + run + jump + spin can be combined.
  *
- * <b>Menu</b>: swipe down from the top edge. Control layout, zoom, wrist jump on/off and SELECT.
+ * <b>Menu</b>: swipe up from the bottom edge, or hold the top centre (Galaxy watches keep a
+ * swipe down from the top for their quick settings). Control layout, zoom, wrist jump on/off, SELECT.
  * The game is paused while it is open.
  */
 public class WearSmartTouchOverlay extends View {
@@ -75,7 +76,9 @@ public class WearSmartTouchOverlay extends View {
     private static final float RUN_RELEASE = 0.70f;
     private static final float TOP_BAND = 0.62f;       // y < cy - TOP_BAND*R: top buttons / menu
     private static final float BOTTOM_BAND = 0.62f;    // gesture mode: START
-    private static final float MENU_PULL = 0.30f;      // drag down this far from the top = menu
+    private static final float MENU_PULL = 0.30f;      // drag this far from the top/bottom edge = menu
+    private static final float MENU_EDGE = 0.80f;      // y > cy + MENU_EDGE*R: bottom edge, swipe up = menu
+    private static final long MENU_HOLD_MS = 550;      // hold the top centre this long = menu
     private static final long TAP_HOLD_MS = 90;
     private static final long FLASH_MS = 280;
 
@@ -93,6 +96,7 @@ public class WearSmartTouchOverlay extends View {
 
     private int mode;
     private boolean menuOpen;
+    private boolean menuDownSeen;  // ignore the lift of the finger that opened the menu
     private long lastTouchEndTime;
     private long lastButtonTime;
 
@@ -104,6 +108,8 @@ public class WearSmartTouchOverlay extends View {
         long t0;
         int key;              // K_BTN: held key
         String label;
+        float sx, sy;         // where the finger first touched
+        boolean fromBottom;   // started on the bottom edge: a swipe up opens the menu
     }
 
     private final Map<Integer, Touch> touches = new HashMap<>();
@@ -274,7 +280,11 @@ public class WearSmartTouchOverlay extends View {
         float cx = getWidth() / 2f, cy = getHeight() / 2f, R = Math.min(cx, cy);
 
         if (menuOpen) {
-            if (action == MotionEvent.ACTION_UP) menuTap(e.getX(idx), e.getY(idx), cx, cy, R);
+            if (action == MotionEvent.ACTION_DOWN) menuDownSeen = true;
+            if (action == MotionEvent.ACTION_UP && menuDownSeen) {
+                menuDownSeen = false;
+                menuTap(e.getX(idx), e.getY(idx), cx, cy, R);
+            }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) lastTouchEndTime = now;
             return true;
         }
@@ -284,9 +294,22 @@ public class WearSmartTouchOverlay extends View {
             case MotionEvent.ACTION_POINTER_DOWN: {
                 float x = e.getX(idx), y = e.getY(idx);
                 Touch t = new Touch();
-                t.x0 = t.x = x; t.y0 = t.y = y; t.t0 = now;
+                t.x0 = t.x = t.sx = x; t.y0 = t.y = t.sy = y; t.t0 = now;
                 touches.put(id, t);
-                if (y < cy - TOP_BAND * R) { t.kind = K_TOP; break; }  // top rim: button or menu pull
+                if (y < cy - TOP_BAND * R) {  // top rim: button, or hold the centre for the menu
+                    t.kind = K_TOP;
+                    if (Math.abs(x - cx) < 0.30f * R) {
+                        handler.postDelayed(() -> {
+                            if (touches.get(id) == t && t.kind == K_TOP && !menuOpen
+                                    && Math.abs(t.y - t.y0) < SWIPE * R && Math.abs(t.x - t.x0) < SWIPE * R) {
+                                openMenu();
+                            }
+                        }, MENU_HOLD_MS);
+                    }
+                    break;
+                }
+                t.fromBottom = y > cy + MENU_EDGE * R && Math.abs(x - cx) < 0.45f * R;
+                if (t.fromBottom && mode == MODE_JOYSTICK) { t.kind = K_IGNORED; break; }  // only a pull
                 if (mode == MODE_JOYSTICK) {
                     String b = joyButtonAt(x, y, cx, cy, R);
                     if (b != null) { holdButton(t, b); break; }
@@ -316,8 +339,13 @@ public class WearSmartTouchOverlay extends View {
                     Touch t = touches.get(e.getPointerId(i));
                     if (t == null) continue;
                     t.x = e.getX(i); t.y = e.getY(i);
+                    if (t.fromBottom && t.sy - t.y > MENU_PULL * R
+                            && Math.abs(t.x - t.sx) < t.sy - t.y) {  // swipe up from the bottom edge
+                        openMenu();
+                        return true;
+                    }
                     if (t.kind == K_TOP) {
-                        if (t.y - t.y0 > MENU_PULL * R) { t.kind = K_MENU; openMenu(); return true; }
+                        if (t.y - t.y0 > MENU_PULL * R) { openMenu(); return true; }
                     } else if (t.kind == K_STICK) {
                         stickTo(t, cx, cy, R);
                     } else if (t.kind == K_PENDING || t.kind == K_DIR) {
@@ -417,6 +445,7 @@ public class WearSmartTouchOverlay extends View {
     private void openMenu() {
         reset();
         menuOpen = true;
+        menuDownSeen = false;
         buzz(20);
         tapKey(KEY_PAUSE, "");
         invalidate();
@@ -474,10 +503,10 @@ public class WearSmartTouchOverlay extends View {
 
         if (menuOpen) { drawMenu(c, cx, cy, R); return; }
 
-        // Menu handle: a short bar at the top rim, always faintly visible.
+        // Menu handle: a short bar at the bottom rim (swipe up from it), always faintly visible.
         stroke.setStrokeWidth(Math.max(3f, R * 0.025f));
         stroke.setColor(Color.argb(90, 255, 255, 255));
-        c.drawLine(cx - R * 0.08f, cy - R * 0.94f, cx + R * 0.08f, cy - R * 0.94f, stroke);
+        c.drawLine(cx - R * 0.08f, cy + R * 0.94f, cx + R * 0.08f, cy + R * 0.94f, stroke);
 
         if (mode == MODE_JOYSTICK) {
             // Stick base + knob.
