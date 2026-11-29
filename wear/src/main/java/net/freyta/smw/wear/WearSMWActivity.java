@@ -36,7 +36,7 @@ import java.io.InputStream;
  *
  * 4. Botão físico Back -> START.
  */
-public class WearSMWActivity extends SDLActivity implements SensorEventListener {
+public class WearSMWActivity extends SDLActivity implements SensorEventListener, WearSmartTouchOverlay.Host {
 
     // Watch: the screen never rotates. SDL asks for a sensor-driven orientation that follows
     // the game's window shape; ignore it and pin portrait (rotation 0 on a round/square watch;
@@ -63,14 +63,18 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
 
     // 4 Níveis de Zoom
     private static final float[] ZOOM_LEVELS = new float[]{ 0.76f, 0.88f, 1.00f, 1.15f };
-    private int currentZoomIndex = 2; // Inicia em 1.00x ("the way it is now")
+    private int currentZoomIndex = 2; // 1.00x by default; the last one used is restored
 
-    // Sensor de Acelerômetro para Pulo
+    // Wrist flick = high jump (accelerometer).
     private SensorManager sensorManager;
     private Sensor accelerometer;
     private long lastJumpGestureTime = 0;
-    private float lastZ = 9.8f;
-    private float lastY = 0f;
+    private final float[] gravity = new float[3];
+    private boolean gravityReady = false;
+    private boolean wristJump = true;
+    /** Linear acceleration (gravity removed, m/s²) that counts as a deliberate flick. */
+    private static final float FLICK_ACCEL = 7.5f;
+    private android.content.SharedPreferences controlPrefs;
 
     // First run: ROM transfer (Wi-Fi + QR, watch network or companion phone app over Bluetooth)
     private RomInbox romInbox;
@@ -80,12 +84,22 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setupWearFiles();
+        controlPrefs = getSharedPreferences("controls", MODE_PRIVATE);
+        wristJump = controlPrefs.getBoolean("wristJump", true);
         inflateOverlay();
+        int savedZoom = controlPrefs.getInt("zoom", 2);
+        if (savedZoom != currentZoomIndex) {
+            final int z = savedZoom;
+            getWindow().getDecorView().post(() -> applyZoom(z));
+        }
         checkAndShowRomTransferIfNeeded();
 
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
-            accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            // Fused linear acceleration (gyro-assisted, gravity already removed) when the watch has it:
+            // turning the wrist does not look like a flick. Plain accelerometer otherwise.
+            accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+            if (accelerometer == null) accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             if (accelerometer != null) {
                 sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME);
             }
@@ -162,6 +176,8 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
             try {
                 AssetCopyUtil.copyAssetsToExternal(this, "saves/ref", savesRef.getAbsolutePath());
 
+                // Rewrite configs from older builds (their R button was mapped to the SELECT key).
+                if (configFile.exists() && !readHead(configFile).startsWith("# smw-wearos ini v2")) configFile.delete();
                 if (!configFile.exists()) {
                     try (InputStream in = getAssets().open("smw.ini");
                          FileOutputStream out = new FileOutputStream(configFile)) {
@@ -178,8 +194,19 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
         }
     }
 
+    private static String readHead(File f) {
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            byte[] b = new byte[32];
+            int n = in.read(b);
+            return n > 0 ? new String(b, 0, n, "UTF-8") : "";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
     public void inflateOverlay() {
         touchOverlay = new WearSmartTouchOverlay(this);
+        touchOverlay.setHost(this);
         ViewGroup rootView = getWindow().getDecorView().findViewById(android.R.id.content);
         if (rootView != null) {
             rootView.addView(touchOverlay, new ViewGroup.LayoutParams(
@@ -196,6 +223,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
 
         if (newIndex != currentZoomIndex) {
             currentZoomIndex = newIndex;
+            if (controlPrefs != null) controlPrefs.edit().putInt("zoom", newIndex).apply();
             float scale = ZOOM_LEVELS[currentZoomIndex];
 
             View surface = SDLActivity.mSurface;
@@ -242,38 +270,53 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
         return super.onGenericMotionEvent(event);
     }
 
+    // ---- WearSmartTouchOverlay.Host (swipe-down menu)
+    @Override public int zoomPercent() { return Math.round(ZOOM_LEVELS[currentZoomIndex] * 100); }
+    @Override public void cycleZoom() { applyZoom((currentZoomIndex + 1) % ZOOM_LEVELS.length); }
+    @Override public boolean wristJump() { return wristJump; }
+    @Override public void setWristJump(boolean on) {
+        wristJump = on;
+        controlPrefs.edit().putBoolean("wristJump", on).apply();
+    }
+
+    /**
+     * Wrist flick = full jump. Gravity is tracked with a low-pass filter and removed, so the
+     * detector reacts to how hard the wrist moves, not to how the watch is tilted. It works while
+     * a finger walks or runs (that is the point), but not right after an on-screen button press,
+     * whose tap can jolt the watch.
+     */
     @Override
     public void onSensorChanged(SensorEvent event) {
-        if (transferView != null) return;  // transfer screen: the game is not running
-        if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
-            // NUNCA disparar pulo por acelerômetro enquanto o usuário estiver tocando na tela
-            // ou acabou de tocar (protege contra pulos acidentais ao caminhar)
-            if (touchOverlay != null && touchOverlay.isTouchGuarded(600)) {
-                return;
-            }
-
-            float x = event.values[0];
-            float y = event.values[1];
-            float z = event.values[2];
-
-            float deltaZ = Math.abs(z - lastZ);
-            float deltaY = y - lastY;
-            float absDeltaY = Math.abs(deltaY);
-            lastZ = z;
-            lastY = y;
-
-            long now = System.currentTimeMillis();
-
-            // Pulo por acelerômetro somente em movimento forte e deliberado de braço (sem dedo na tela)
-            if (deltaZ > 12.0f || absDeltaY > 11.0f) {
-                if (now - lastJumpGestureTime > 500) {
-                    lastJumpGestureTime = now;
-                    if (touchOverlay != null) {
-                        touchOverlay.triggerArmHighJump();
-                    }
-                }
-            }
+        if (transferView != null || !wristJump) return;
+        float[] v = event.values;
+        float lin;
+        if (event.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) {
+            lin = (float) Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        } else if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+            lin = gravityFiltered(v);
+            if (lin < 0) return;
+        } else {
+            return;
         }
+        long now = System.currentTimeMillis();
+        if (lin > FLICK_ACCEL && now - lastJumpGestureTime > 450
+                && (touchOverlay == null || !touchOverlay.buttonPressedWithin(250))) {
+            lastJumpGestureTime = now;
+            if (touchOverlay != null) touchOverlay.triggerArmHighJump();
+        }
+    }
+
+    /** Accelerometer fallback: low-pass gravity and remove it. -1 while warming up. */
+    private float gravityFiltered(float[] v) {
+        if (!gravityReady) {
+            System.arraycopy(v, 0, gravity, 0, 3);
+            gravityReady = true;
+            return -1;
+        }
+        final float k = 0.9f;
+        for (int i = 0; i < 3; i++) gravity[i] = k * gravity[i] + (1 - k) * v[i];
+        float lx = v[0] - gravity[0], ly = v[1] - gravity[1], lz = v[2] - gravity[2];
+        return (float) Math.sqrt(lx * lx + ly * ly + lz * lz);
     }
 
     @Override

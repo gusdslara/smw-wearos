@@ -9,8 +9,8 @@ android {
         applicationId "net.freyta.smw.wear"
         minSdkVersion 30
         targetSdkVersion 34
-        versionCode 3
-        versionName "1.0.1"
+        versionCode 4
+        versionName "1.0.2"
         externalNativeBuild {
             ndkBuild {
                 arguments "APP_PLATFORM=android-23"
