@@ -125,12 +125,10 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
             if (romInbox != null) romInbox.stop();
             // Restart in a fresh process so SDL starts with the new assets (SDL2 cannot be
             // started twice in one process). The delay lets the page/phone see "done" first.
+            // With the screen off Android blocks starting an activity from the background:
+            // wait for the screen to come back (onResume) and restart then.
             rootView.postDelayed(() -> {
-                android.content.Intent restart = android.content.Intent.makeRestartActivityTask(
-                        new android.content.ComponentName(this, WearSMWActivity.class));
-                startActivity(restart);
-                finishAffinity();
-                Runtime.getRuntime().exit(0);
+                if (resumed) restartIntoGame(); else restartPending = true;
             }, 1200);
         }));
         transferView.bind(romInbox);
@@ -300,9 +298,22 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
         return super.onKeyUp(keyCode, event);
     }
 
+    private boolean resumed;
+    private boolean restartPending;
+
+    private void restartIntoGame() {
+        android.content.Intent restart = android.content.Intent.makeRestartActivityTask(
+                new android.content.ComponentName(this, WearSMWActivity.class));
+        startActivity(restart);
+        finishAffinity();
+        Runtime.getRuntime().exit(0);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        if (restartPending) { restartPending = false; restartIntoGame(); return; }
         if (sensorManager != null && accelerometer != null) {
             sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME);
         }
@@ -311,6 +322,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener 
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         if (sensorManager != null) {
             sensorManager.unregisterListener(this);
         }
