@@ -127,12 +127,18 @@ final class RomInboxConfig {
             throw new RomInbox.Refused("cut");
         }
         try {
-            if (BpsPatch.crc32(rom, 0, rom.length) != BpsPatch.sourceCrc(patch)) {
+            if (BpsPatch.crc32(rom, 0, rom.length) != SmwRomExpander.ROM_CRC) {
                 // Super Mario World of another version/revision, or a modified ROM.
                 throw new RomInbox.Refused(smwTitle ? "headered" : "wrongGame");
             }
+            p.update(30);
+            // Bring your own ROM: os gráficos saem da ROM do jogador (descomprimidos aqui), não do patch.
+            byte[] source = SmwRomExpander.expand(rom);
+            if (BpsPatch.crc32(source, 0, source.length) != BpsPatch.sourceCrc(patch)) {
+                throw new RomInbox.Refused(smwTitle ? "headered" : "wrongGame");
+            }
             p.update(40);
-            byte[] dat = BpsPatch.apply(rom, 0, rom.length, patch);
+            byte[] dat = BpsPatch.apply(source, 0, source.length, patch);
             p.update(80);
             return dat;
         } catch (BpsPatch.SourceMismatch e) {

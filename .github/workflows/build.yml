@@ -44,6 +44,8 @@ jobs:
           SMW_KEY_ALIAS: ${{ secrets.SMW_KEY_ALIAS }}
           SMW_KEY_PASSWORD: ${{ secrets.SMW_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :wear:assembleRelease :companion:assembleRelease :app:assembleRelease
+      - name: Patch carries no game data (bring your own ROM)
+        run: python3 tools/check_bps.py wear/src/main/assets/smw_assets.bps
       - name: Collect APKs and check for ROM data
         run: |
           mkdir -p dist

@@ -88,8 +88,10 @@ On first launch the watch shows a transfer screen. Send your own *Super Mario Wo
 3. **Companion app**: pick the file on the phone; it uses Wi-Fi when it can reach the watch and Bluetooth otherwise.
 
 The transfer keeps going with the watch or phone screen off or locked, and a dropped connection resumes
-where it stopped. The watch rebuilds `smw_assets.dat` from the ROM with the bundled `smw_assets.bps`
-patch (which holds no ROM data), checks the CRC32s, then deletes the ROM. If the ROM arrived with the
+where it stopped. The watch rebuilds `smw_assets.dat` from the ROM: it decompresses the game graphics from *your* ROM,
+then applies the bundled `smw_assets.bps`, which holds only the asset file's index and layout tables
+(no graphics, levels, music or code from the game; `tools/check_bps.py` enforces this in CI). It checks
+the CRC32s, then deletes the ROM and keeps only `smw_assets.dat`. If the ROM arrived with the
 screen off, the game starts the next time you open the app.
 
 ## Building from source

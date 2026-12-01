@@ -941,6 +941,72 @@ static const char *kAssetFileCandidates[] = {
         "assets/smw_assets.dat"
 };
 
+// Bring your own ROM: smw_assets.bps não traz gráficos do jogo. kGfx32/kGfx33 são os gráficos da ROM
+// descomprimidos (LZ2, util.decomp do restool); aqui eles são descomprimidos da ROM do jogador e o patch
+// os copia de ROM || gfx32 || gfx33 (ver tools/byo_bps.py no repositório smw-wearos).
+static uint8 SmwRomByte(const uint8 *rom, uint32 ea) {
+  return rom[((ea >> 16) & 0x7f) * 0x8000 + (ea & 0x7fff)];
+}
+
+static uint32 SmwRomNext(uint32 ea) {
+  ea++;
+  if ((ea & 0xffff) == 0) ea += 0x8000;
+  return ea;
+}
+
+static size_t SmwDecompLz2(const uint8 *rom, uint32 ea, uint8 *out, size_t cap) {
+  size_t n = 0;
+  for (;;) {
+    uint8 b = SmwRomByte(rom, ea); ea = SmwRomNext(ea);
+    if (b == 0xff) return n;
+    uint32 cmd, lx;
+    if ((b & 0xe0) != 0xe0) {
+      lx = b & 0x1f; cmd = b & 0xe0;
+    } else {
+      cmd = (b << 3) & 0xe0;
+      lx = ((b & 3) << 8) | SmwRomByte(rom, ea); ea = SmwRomNext(ea);
+    }
+    lx++;
+    if (n + lx > cap) return (size_t)-1;
+    if (cmd == 0x00) {
+      while (lx--) { out[n++] = SmwRomByte(rom, ea); ea = SmwRomNext(ea); }
+    } else if (cmd & 0x80) {
+      uint32 offs = SmwRomByte(rom, ea) << 8; ea = SmwRomNext(ea);
+      offs |= SmwRomByte(rom, ea); ea = SmwRomNext(ea);
+      if (offs >= n) return (size_t)-1;
+      while (lx--) out[n++] = out[offs++];
+    } else if ((cmd & 0x40) == 0) {
+      uint8 v = SmwRomByte(rom, ea); ea = SmwRomNext(ea);
+      while (lx--) out[n++] = v;
+    } else if ((cmd & 0x20) == 0) {
+      uint8 b1 = SmwRomByte(rom, ea); ea = SmwRomNext(ea);
+      uint8 b2 = SmwRomByte(rom, ea); ea = SmwRomNext(ea);
+      while (lx) { out[n++] = b1; if (lx == 1) break; out[n++] = b2; lx -= 2; }
+    } else {
+      uint8 v = SmwRomByte(rom, ea); ea = SmwRomNext(ea);
+      while (lx--) out[n++] = v++;
+    }
+  }
+}
+
+// Devolve ROM || gfx32 || gfx33 (malloc) ou NULL.
+static uint8 *SmwExpandRom(const uint8 *rom, size_t rom_len, size_t *out_len) {
+  enum { kCap = 64 * 1024 };
+  uint8 *out = (uint8 *)malloc(rom_len + 2 * kCap);
+  if (!out) return NULL;
+  memcpy(out, rom, rom_len);
+  size_t n = rom_len;
+  static const uint32 kPtrs[2] = { 0xB8D8, 0xB88B };
+  for (int i = 0; i < 2; i++) {
+    uint32 w = SmwRomByte(rom, kPtrs[i]) | SmwRomByte(rom, kPtrs[i] + 1) << 8;
+    size_t got = SmwDecompLz2(rom, 0x80000 | w, out + n, kCap);
+    if (got == (size_t)-1) { free(out); return NULL; }
+    n += got;
+  }
+  *out_len = n;
+  return out;
+}
+
 static void LoadAssets() {
   size_t length = 0;
   uint8 *data = NULL;
@@ -961,7 +1027,12 @@ static void LoadAssets() {
     if (bps_src_length != 524288)
       Die("smw.sfc needs to be the unheadered ROM");
 
-    data = ApplyBps(bps_src, bps_src_length, bps, bps_length, &length);
+    size_t expanded_length;
+    uint8 *expanded = SmwExpandRom(bps_src, bps_src_length, &expanded_length);
+    if (!expanded)
+      Die("smw.sfc is not a Super Mario World (USA) ROM");
+    data = ApplyBps(expanded, expanded_length, bps, bps_length, &length);
+    free(expanded);
     if (!data)
       Die("Unable to apply smw_assets.bps");
   }
