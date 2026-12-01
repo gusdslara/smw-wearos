@@ -12,8 +12,8 @@ android {
         applicationId 'net.freyta.smw.wear'
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName '1.0.2'
+        versionCode 5
+        versionName '1.0.3'
     }
 
     buildTypes {
@@ -31,4 +31,6 @@ android {
 
 dependencies {
     implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+    // Atualização automática e avisos (apps.gustavolara.pro), módulo vendorizado de apps-hub.
+    implementation project(':gl-updater')
 }

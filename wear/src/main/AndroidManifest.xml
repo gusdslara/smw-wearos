@@ -37,6 +37,11 @@
             android:name="com.google.android.wearable.standalone"
             android:value="true" />
 
+        <!-- Atualização automática (gl-updater, canal wearos). -->
+        <meta-data
+            android:name="pro.gustavolara.apps.APP_ID"
+            android:value="smw-wearos-wear" />
+
         <service
             android:name=".RomInbox$KeepAlive"
             android:exported="false"

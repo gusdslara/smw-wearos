@@ -20,6 +20,11 @@
         android:usesCleartextTraffic="true"
         android:allowBackup="false">
 
+        <!-- Atualização automática (gl-updater, canal android). -->
+        <meta-data
+            android:name="pro.gustavolara.apps.APP_ID"
+            android:value="smw-wearos" />
+
         <service
             android:name="net.freyta.smw.wear.companion.SendKeepAlive"
             android:exported="false"

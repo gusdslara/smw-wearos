@@ -117,6 +117,10 @@ environment variables. Without one they are built unsigned. The watch app and th
 `net.freyta.smw.wear` package and **must be signed with the same key**, or the Wear OS Data Layer
 will not connect them.
 
+**Automatic updates.** The watch app and the companion update themselves (module `gl-updater`). Publish with
+`../apps-hub/publish.py android smw-wearos-wear <watch apk> --channel wearos` and
+`../apps-hub/publish.py android smw-wearos <companion apk> --channel android`.
+
 **No ROM data in builds.** A Gradle check (`checkNoRomAssets`) fails the build if a `.sfc`, `.smc` or
 `.dat` file ends up in an `assets/` folder, and CI checks every APK and `.ipa` again before upload.
 Keep a local `smw_assets.dat` for testing in `wear/dev-local/` (git-ignored).

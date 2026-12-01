@@ -1,1 +1,2 @@
 include ':app', ':wear', ':companion'
+include ':gl-updater'
