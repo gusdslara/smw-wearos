@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: saves are backed up, the data rebuilt from the player's ROM is not. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="smw_assets.dat" />
+    </cloud-backup>
+</data-extraction-rules>

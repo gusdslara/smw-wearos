@@ -41,6 +41,10 @@
         <meta-data
             android:name="pro.gustavolara.apps.APP_ID"
             android:value="smw-wearos-wear" />
+        <!-- Desligada nos builds pessoais (build-with-rom.sh): o APK público passaria por cima. -->
+        <meta-data
+            android:name="pro.gustavolara.apps.ENABLED"
+            android:value="${updaterEnabled}" />
 
         <service
             android:name=".RomInbox$KeepAlive"

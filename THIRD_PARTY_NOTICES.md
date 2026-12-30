@@ -7,7 +7,7 @@
 | [SDL 2.28.1](https://www.libsdl.org/) | `app/jni/SDL2/` and the Java glue in `app/src/main/java/org/libsdl/app/` | zlib (`app/jni/SDL2/LICENSE.txt`) |
 | [stb_image](https://github.com/nothings/stb) | `app/jni/SMW_SRC/third_party/stb/` | MIT / public domain |
 | gl_core loader (glLoadGen) | `app/jni/SMW_SRC/third_party/gl_core/` | MIT |
-| [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) | `*/src/main/assets/gamecontrollerdb.txt` | zlib |
+| [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) | `shared/assets/gamecontrollerdb.txt` | zlib |
 | [ZXing core](https://github.com/zxing/zxing) (QR codes on the watch) | Gradle dependency of `:wear` | Apache-2.0 |
 | AndroidX, Google Play services Wearable | Gradle dependencies | Apache-2.0 / Android SDK terms |
 

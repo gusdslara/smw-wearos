@@ -1,3 +1,4 @@
+// Phone/tablet game. Its own applicationId: the companion (ROM sender) shares the watch's.
 apply plugin: 'com.android.application'
 
 android {
@@ -6,27 +7,35 @@ android {
     ndkVersion '25.2.9519653'
 
     defaultConfig {
-        applicationId "net.freyta.smw"
-        minSdkVersion 23
+        applicationId "com.gusdslara.smw"
+        minSdkVersion 21
         targetSdkVersion 34
-        versionCode 4
-        versionName "1.0.0"
+        versionCode 9
+        versionName "1.0.7"
+        manifestPlaceholders = [updaterEnabled: rootProject.ext.updaterEnabled]
         externalNativeBuild {
             ndkBuild {
-                arguments "APP_PLATFORM=android-23"
-                abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+                arguments "APP_PLATFORM=android-21"
+                abiFilters(*rootProject.ext.abisOr('arm64-v8a', 'armeabi-v7a', 'x86_64'))
             }
         }
     }
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
-    sourceSets.main {
-        jniLibs.srcDir 'libs'
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
     }
+    sourceSets.main {
+        java.srcDirs += ['../shared/java', '../shared/android']
+        assets.srcDirs += ['../shared/assets']
+        if (rootProject.ext.personalAssets != null) assets.srcDirs += [rootProject.ext.personalAssets]
+    }
+    // Importer tests (synthetic ROM), run on the computer: ./gradlew :app:testReleaseUnitTest
+    sourceSets.test.java.srcDirs += ['../shared/test']
     externalNativeBuild {
         ndkBuild {
             path 'jni/Android.mk'
@@ -41,6 +50,7 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    // Automatic updates and notices (apps.gustavolara.pro), vendored from apps-hub.
+    implementation project(':gl-updater')
+    testImplementation 'junit:junit:4.13.2'
 }

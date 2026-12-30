@@ -46,7 +46,7 @@ endif()
 if(IOS)
   set(SMW_BUNDLE_RES
     ${SMW_SRC}/smw.ini
-    ${SMW_ROOT}/wear/src/main/assets/smw_assets.bps
+    ${SMW_ROOT}/shared/assets/smw_assets.bps
     ${CMAKE_CURRENT_SOURCE_DIR}/ios/LaunchScreen.storyboard)
   add_executable(smw MACOSX_BUNDLE ${SMW_SOURCES} ${SMW_BUNDLE_RES})
   set_source_files_properties(${SMW_BUNDLE_RES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

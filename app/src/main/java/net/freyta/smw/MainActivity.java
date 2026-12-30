@@ -1,463 +1,284 @@
-
 package net.freyta.smw;
-import org.libsdl.app.SDLActivity;
 
-import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.net.Uri;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.provider.Settings;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.FileOutputStream;
-
+import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
-import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.SeekBar;
-import android.widget.Toast;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
+import net.freyta.smw.rom.GameFiles;
+import net.freyta.smw.rom.SmwAssets;
 
+import org.libsdl.app.SDLActivity;
 
-//This class is the main SDLActivity and just sets up a bunch of default files
-public class MainActivity extends SDLActivity{
+import java.io.File;
 
-    public boolean[] hasScreenBeenTouched = {false};
-    private static final int STORAGE_PERMISSION_REQUEST_CODE = 1;
+/**
+ * The game (SDL). Opened by {@link StartActivity} once smw_assets.dat is in place. Adds the touch
+ * controls and the pause menu; a connected gamepad hides the touch controls until the next touch.
+ */
+public class MainActivity extends SDLActivity implements PhoneControls.Host {
+    private static final int KEY_PAUSE = KeyEvent.KEYCODE_P;
+    private static final int KEY_TURBO = KeyEvent.KEYCODE_T;
+    private static final int KEY_SAVE = KeyEvent.KEYCODE_Q;
+    private static final int KEY_LOAD = KeyEvent.KEYCODE_O;
 
-    // Allows us to check for multiple presses
-    boolean isStartPressed = false;
+    private PhoneControls controls;
+    private FrameLayout menu;
+    private boolean turbo;
+    private boolean game;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        // Check if storage permissions are granted
-        if (hasStoragePermission()) {
-            setupFiles();
-        } else {
-            requestStoragePermission();
+    protected void onCreate(Bundle state) {
+        File dir = getExternalFilesDir(null);
+        GameFiles.prepare(this, dir);
+        super.onCreate(state);
+        if (!SmwAssets.ready(dir)) {
+            // Assets gone (cleared by hand). The native side would only show an error dialog: keep its
+            // thread from starting and go back to the first screen.
+            if (mSurface != null) mSurface.setVisibility(View.GONE);
+            startActivity(new Intent(this, StartActivity.class));
+            finish();
+            return;
         }
-        inflateOverlay();
+        game = true;
+        SharedPreferences prefs = getSharedPreferences("controls", MODE_PRIVATE);
+        controls = new PhoneControls(this, prefs, this);
+        addContentView(controls, new ViewGroup.LayoutParams(-1, -1));
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        hideBars();
+        controls.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(this::arrange));
     }
 
-        // Check if storage permission is granted
-        private boolean hasStoragePermission() {
-            return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                    == PackageManager.PERMISSION_GRANTED &&
-                    ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            == PackageManager.PERMISSION_GRANTED;
-        }
-
-        // Request storage permission
-        private void requestStoragePermission() {
-            ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
-                            Manifest.permission.WRITE_EXTERNAL_STORAGE},
-                    STORAGE_PERMISSION_REQUEST_CODE);
-
-            try {
-                Uri uri = Uri.parse("package:" + BuildConfig.APPLICATION_ID);
-                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri);
-                startActivity(intent);
-            } catch (Exception ex){
-                Intent intent = new Intent();
-                intent.setAction(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
-                startActivity(intent);
-            }
-        }
-
-        // Handle permission request result
-        @Override
-        public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-            if (requestCode == STORAGE_PERMISSION_REQUEST_CODE) {
-                if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    setupFiles();
-                } else {
-                    // Permission denied, handle accordingly (e.g., show a message)
-                }
-            }
-        }
-
-    private void setupFiles() {
-        // Check if external storage is available
-        if (isExternalStorageWritable()) {
-            // Get the root directory of the external storage
-            File externalDir = getExternalFilesDir(null);
-
-            if (externalDir != null) {
-
-                // Create a file object for the config file
-                File configFile = new File(externalDir, "smw.ini");
-
-                // smw_assets.dat is never bundled in the APK: the player places their own copy here.
-                File datNotice = new File(externalDir, "PLACE smw_assets.dat HERE");
-
-                File saves_folder = new File(externalDir+ File.separator + "saves");
-
-                File saves_ref_folder = new File(saves_folder + File.separator + "ref");
-
-                File saves_playthrough_folder = new File(externalDir + File.separator + "playthrough");
-
-                // Check if the folder doesn't exist, then create it
-                saves_folder.mkdirs();
-
-                saves_ref_folder.mkdirs();
-
-                saves_playthrough_folder.mkdirs();
-
-
-                //copy reference saves and config to external data dir so user can change if needed.
-
-                try {
-                    AssetCopyUtil.copyAssetsToExternal(this, "saves/ref", getExternalFilesDir(null).getAbsolutePath() + "/saves/ref");
-                    datNotice.createNewFile();
-                    if (configFile.createNewFile()) {
-                        InputStream inputStream;
-                        try {
-                            inputStream = getAssets().open("smw.ini");  // Replace with your actual asset file name
-                        } catch (IOException e) {
-                            e.printStackTrace();
-                            return;
-                        }
-                        // Write configuration data to configFile
-                        writeDataToFile(configFile,inputStream);
-                    }
-
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-
-            }
-        }
-        inflateOverlay();
+    /** Follows the device (and its rotation lock) instead of SDL's sensor-only request. */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
     }
-    public void inflateOverlay() {
-        LayoutInflater inflater = getLayoutInflater();
-        View overlayView = inflater.inflate(R.layout.layout, null);
 
-        // Add the overlay
-        ViewGroup rootView = getWindow().getDecorView().findViewById(android.R.id.content);
-        rootView.addView(overlayView);
-
-        // The following mapping needs to match the one in zelda3.ini
-        int keyCodeFor_START = KeyEvent.KEYCODE_N;
-        int keyCodeFor_SELECT = KeyEvent.KEYCODE_V;
-        int keyCodeFor_A = KeyEvent.KEYCODE_X;
-        int keyCodeFor_B = KeyEvent.KEYCODE_Z;
-        int keyCodeFor_X = KeyEvent.KEYCODE_S;
-        int keyCodeFor_Y = KeyEvent.KEYCODE_A;
-        int keyCodeFor_L = KeyEvent.KEYCODE_C;
-        int keyCodeFor_R = KeyEvent.KEYCODE_BACK;
-        int keyCodeFor_Up = KeyEvent.KEYCODE_Y;
-        int keyCodeFor_Down = KeyEvent.KEYCODE_H;
-        int keyCodeFor_Left = KeyEvent.KEYCODE_G;
-        int keyCodeFor_Right = KeyEvent.KEYCODE_J;
-        int keyCodeFor_Turbo = KeyEvent.KEYCODE_T;
-        int keyCodeFor_LoadState = KeyEvent.KEYCODE_O;
-        int keyCodeFor_SaveState = KeyEvent.KEYCODE_Q;
-
-        //final boolean[] hasScreenBeenTouched = {false};
-
-        // Manage touch events from the keys
-        overlayView.findViewById(R.id.ButtonKeyboard).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                SDLActivity.showTextInput(10, -200, 30, 40);
-            }
-        });
-        overlayView.findViewById(R.id.Button_start).setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-                switch(motionEvent.getAction()){
-                    case MotionEvent.ACTION_DOWN:
-                        onNativeKeyDown(keyCodeFor_START);
-                        isStartPressed = true;
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        isStartPressed = false;
-                        onNativeKeyUp(keyCodeFor_START);
-                        return true;
-                }
-                return false;
-            }
-        });
-        overlayView.findViewById(R.id.Button_select).setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-                switch(motionEvent.getAction()){
-                    case MotionEvent.ACTION_DOWN:
-                        onNativeKeyDown(keyCodeFor_SELECT);
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        onNativeKeyUp(keyCodeFor_SELECT);
-                        return true;
-                }
-                return false;
-            }
-        });
-//        overlayView.findViewById(R.id.Button_A).setOnTouchListener(new View.OnTouchListener() {
-//            @Override
-//            public boolean onTouch(View view, MotionEvent motionEvent) {
-//                switch(motionEvent.getAction()){
-//                    case MotionEvent.ACTION_DOWN:
-//                        onNativeKeyDown(keyCodeFor_A);
-//                        return true;
-//                    case MotionEvent.ACTION_UP:
-//                        onNativeKeyUp(keyCodeFor_A);
-//                        return true;
-//                }
-//                return false;
-//            }
-//        });
-//        overlayView.findViewById(R.id.Button_B).setOnTouchListener(new View.OnTouchListener() {
-//            @Override
-//            public boolean onTouch(View view, MotionEvent motionEvent) {
-//                switch(motionEvent.getAction()){
-//
-//                    case MotionEvent.ACTION_HOVER_ENTER:
-//                    case MotionEvent.ACTION_MOVE:
-//                    case MotionEvent.ACTION_DOWN:
-//                        onNativeKeyDown(keyCodeFor_B);
-//                        return true;
-//
-//                    case MotionEvent.ACTION_HOVER_EXIT:
-//                    case MotionEvent.ACTION_OUTSIDE:
-//                    case MotionEvent.ACTION_UP:
-//                        onNativeKeyUp(keyCodeFor_B);
-//                        return true;
-//
-//                }
-//                return false;
-//            }
-//        });
-//        overlayView.findViewById(R.id.Button_X).setOnTouchListener(new View.OnTouchListener() {
-//            @Override
-//            public boolean onTouch(View view, MotionEvent motionEvent) {
-//                switch(motionEvent.getAction()){
-//                    case MotionEvent.ACTION_DOWN:
-//                        onNativeKeyDown(keyCodeFor_X);
-//                        return true;
-//                    case MotionEvent.ACTION_UP:
-//                        onNativeKeyUp(keyCodeFor_X);
-//                        return true;
-//                }
-//                return false;
-//            }
-//        });
-//        overlayView.findViewById(R.id.Button_Y).setOnTouchListener(new View.OnTouchListener() {
-//            @Override
-//            public boolean onTouch(View view, MotionEvent motionEvent) {
-//                switch(motionEvent.getAction()){
-//                    case MotionEvent.ACTION_DOWN:
-//                        onNativeKeyDown(keyCodeFor_Y);
-//                        return true;
-//                    case MotionEvent.ACTION_UP:
-//                        onNativeKeyUp(keyCodeFor_Y);
-//                        return true;
-//                }
-//                return false;
-//            }
-//        });
-        overlayView.findViewById(R.id.Button_L).setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-                switch(motionEvent.getAction()){
-                    case MotionEvent.ACTION_DOWN:
-                        onNativeKeyDown(keyCodeFor_L);
-                        // Load the saved state
-                        if (isStartPressed){
-                            onNativeKeyDown(keyCodeFor_LoadState);
-                        }
-
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        onNativeKeyUp(keyCodeFor_L);
-                        return true;
-                }
-                return false;
-            }
-        });
-        overlayView.findViewById(R.id.Button_R).setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-                switch(motionEvent.getAction()){
-                    case MotionEvent.ACTION_DOWN:
-                        onNativeKeyDown(keyCodeFor_R);
-                        if (isStartPressed) {
-                            onNativeKeyDown(keyCodeFor_SaveState);
-                        }
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        onNativeKeyUp(keyCodeFor_R);
-                        return true;
-                }
-                return false;
-            }
-        });
-        overlayView.findViewById(R.id.Button_Turbo).setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-
-                switch (motionEvent.getAction()) {
-                    case MotionEvent.ACTION_DOWN:
-                        onNativeKeyDown(keyCodeFor_Turbo);
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        onNativeKeyUp(keyCodeFor_Turbo);
-                        return true;
-                }
-                return false;
-            }
-        });
-
-        overlayView.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-                if (!hasScreenBeenTouched[0]) {
-                    overlayView.setAlpha(1f);
-                    hasScreenBeenTouched[0] = true;
-                }
-                return false;
-            }
-        });
-
-        ((SeekBar)overlayView.findViewById(R.id.seekBar_Alpha)).setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar view, int progress, boolean fromUser) {
-                float alpha = progress/100f;
-                overlayView.setAlpha(alpha);
-            }
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-
-        overlayView.findViewById(R.id.Button_Dpad).setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-                switch(motionEvent.getAction()){
-                    case MotionEvent.ACTION_DOWN:
-                        if (motionEvent.getX() > (view.getWidth()*0.67)) {
-                            onNativeKeyDown(keyCodeFor_Right);
-                        }else if (motionEvent.getX() < (view.getWidth()*0.33)) {
-                            onNativeKeyDown(keyCodeFor_Left);
-                        }
-                        if (motionEvent.getY() > (view.getHeight()*0.67)) {
-                            onNativeKeyDown(keyCodeFor_Down);
-                        }else if (motionEvent.getY() < (view.getHeight()*0.33)) {
-                            onNativeKeyDown(keyCodeFor_Up);
-                        }else{
-                        }
-                        return true;
-
-                    case MotionEvent.ACTION_UP:
-                        onNativeKeyUp(keyCodeFor_Left);
-                        onNativeKeyUp(keyCodeFor_Right);
-                        onNativeKeyUp(keyCodeFor_Down);
-                        onNativeKeyUp(keyCodeFor_Up);
-                        return true;
-
-                    case MotionEvent.ACTION_MOVE: //Support sliding on the dpad
-                        onNativeKeyUp(keyCodeFor_Left);
-                        onNativeKeyUp(keyCodeFor_Right);
-                        onNativeKeyUp(keyCodeFor_Down);
-                        onNativeKeyUp(keyCodeFor_Up);
-                        if (motionEvent.getX() > (view.getWidth()*0.67)) {
-                            onNativeKeyDown(keyCodeFor_Right);
-                        }else if (motionEvent.getX() < (view.getWidth()*0.33)) {
-                            onNativeKeyDown(keyCodeFor_Left);
-                        }
-                        if (motionEvent.getY() > (view.getHeight()*0.67)) {
-                            onNativeKeyDown(keyCodeFor_Down);
-                        }else if (motionEvent.getY() < (view.getHeight()*0.33)) {
-                            onNativeKeyDown(keyCodeFor_Up);
-                        }else{
-                        }
-                        return true;
-                }
-                return false;
-            }
-        });
-
-        overlayView.findViewById(R.id.Button_ABXY).setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent motionEvent) {
-                switch(motionEvent.getAction()){
-                    case MotionEvent.ACTION_DOWN:
-                        if (motionEvent.getX() > (view.getWidth()*0.67)) {
-                            onNativeKeyDown(keyCodeFor_A);
-                        }else if (motionEvent.getX() < (view.getWidth()*0.33)) {
-                            onNativeKeyDown(keyCodeFor_Y);
-                        }
-                        if (motionEvent.getY() > (view.getHeight()*0.67)) {
-                            onNativeKeyDown(keyCodeFor_B);
-                        }else if (motionEvent.getY() < (view.getHeight()*0.33)) {
-                            onNativeKeyDown(keyCodeFor_X);
-                        }else{
-                        }
-                        return true;
-
-                    case MotionEvent.ACTION_UP:
-                        onNativeKeyUp(keyCodeFor_Y);
-                        onNativeKeyUp(keyCodeFor_A);
-                        onNativeKeyUp(keyCodeFor_B);
-                        onNativeKeyUp(keyCodeFor_X);
-                        return true;
-
-                    case MotionEvent.ACTION_MOVE: //Support sliding on the ABXY
-                        onNativeKeyUp(keyCodeFor_Y);
-                        onNativeKeyUp(keyCodeFor_A);
-                        onNativeKeyUp(keyCodeFor_B);
-                        onNativeKeyUp(keyCodeFor_X);
-                        if (motionEvent.getX() > (view.getWidth()*0.67)) { // right
-                            onNativeKeyDown(keyCodeFor_A);
-                        }else if (motionEvent.getX() < (view.getWidth()*0.33)) {// left
-                            onNativeKeyDown(keyCodeFor_Y);
-                        }
-                        if (motionEvent.getY() > (view.getHeight()*0.67)) { // down
-                            onNativeKeyDown(keyCodeFor_B);
-                        }else if (motionEvent.getY() < (view.getHeight()*0.33)) { // up
-                            onNativeKeyDown(keyCodeFor_X);
-                        }else{
-                        }
-                        return true;
-                }
-                return false;
-            }
-        });
-
-
-    }
-    private void writeDataToFile(File file,InputStream inputStream) {
-        try {
-            // Copy the content from the asset InputStream to the target file
-            FileOutputStream outputStream = new FileOutputStream(file);
-            byte[] buffer = new byte[1024];
-            int length;
-            while ((length = inputStream.read(buffer)) > 0) {
-                outputStream.write(buffer, 0, length);
-            }
-            outputStream.close();
-            inputStream.close();
-        } catch (IOException e) {
-            e.printStackTrace();
+    /** Portrait: picture on top, controls below. Landscape: picture on the whole screen. */
+    private void arrange() {
+        if (controls == null || mSurface == null) return;
+        int w = controls.getWidth(), h = controls.getHeight();
+        if (w <= 0 || h <= 0) return;
+        Rect safe = new Rect();
+        if (Build.VERSION.SDK_INT >= 28 && controls.getRootWindowInsets() != null
+                && controls.getRootWindowInsets().getDisplayCutout() != null) {
+            android.view.DisplayCutout c = controls.getRootWindowInsets().getDisplayCutout();
+            safe.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom());
         }
+        boolean portrait = h > w;
+        int gw = portrait ? w : ViewGroup.LayoutParams.MATCH_PARENT;
+        int gh = portrait ? w * 224 / 256 : ViewGroup.LayoutParams.MATCH_PARENT;
+        int top = portrait ? safe.top : 0;
+        ViewGroup.LayoutParams now = mSurface.getLayoutParams();
+        boolean same = now instanceof RelativeLayout.LayoutParams && now.width == gw && now.height == gh
+                && ((RelativeLayout.LayoutParams) now).topMargin == top;
+        if (!same) {
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(gw, gh);
+            lp.topMargin = top;
+            mSurface.setLayoutParams(lp);
+        }
+        controls.setArea(safe, portrait ? top + gh : 0);
     }
-    // Check if external storage is available and writable
-    private boolean isExternalStorageWritable() {
-        String state = Environment.getExternalStorageState();
-        return Environment.MEDIA_MOUNTED.equals(state);
+
+    private void hideBars() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    @Override
+    public void onSystemUiVisibilityChange(int visibility) {
+        // SDL asks for visible bars when it creates its (windowed) window.
+        if (game && (visibility & View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0) getWindow().getDecorView().post(this::hideBars);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (game && focus) hideBars();
+    }
+
+    // ------------------------------------------------------------------ input
+
+    private static boolean fromPad(int source) {
+        return (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (game && e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) onMenu();
+            return true;
+        }
+        if (menu != null) return getWindow().superDispatchKeyEvent(e);
+        if (game && fromPad(e.getSource())) controls.setVisibility(View.INVISIBLE);
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (game && menu == null && fromPad(e.getSource())
+                && (Math.abs(e.getX()) > .5f || Math.abs(e.getY()) > .5f)) controls.setVisibility(View.INVISIBLE);
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (game && controls.getVisibility() != View.VISIBLE) {
+            controls.setVisibility(View.VISIBLE);
+            return true;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private void tap(int key) {
+        onNativeKeyDown(key);
+        onNativeKeyUp(key);
+    }
+
+    // ------------------------------------------------------------------ menu
+
+    @Override
+    public void onMenu() {
+        if (menu != null) closeMenu(); else openMenu();
+    }
+
+    private void openMenu() {
+        controls.releaseAll();
+        if (turbo) onNativeKeyUp(KEY_TURBO);
+        tap(KEY_PAUSE);
+        menu = new FrameLayout(this);
+        menu.setBackgroundColor(0xD9000000);
+        menu.setOnClickListener(v -> closeMenu());
+        buildMenu();
+        addContentView(menu, new ViewGroup.LayoutParams(-1, -1));
+    }
+
+    private void closeMenu() {
+        if (menu == null) return;
+        ((ViewGroup) menu.getParent()).removeView(menu);
+        menu = null;
+        tap(KEY_PAUSE);
+        if (turbo) onNativeKeyDown(KEY_TURBO);
+        if (mSurface != null) mSurface.requestFocus();
+        hideBars();
+    }
+
+    private void buildMenu() {
+        menu.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(16), dp(16), dp(16));
+        scroll.addView(col, new ViewGroup.LayoutParams(-1, -2));
+        int width = Math.min(getResources().getDisplayMetrics().widthPixels, dp(460));
+        menu.addView(scroll, new FrameLayout.LayoutParams(width, -2, Gravity.CENTER));
+
+        TextView title = Ui.text(this, 18, 0xFFF2F2F3, true);
+        title.setText(Ui.t("Jogo pausado", "Game paused"));
+        title.setPadding(dp(6), 0, 0, dp(8));
+        col.addView(title);
+
+        Button resume = Ui.button(this, Ui.t("Voltar ao jogo", "Back to game"), Ui.ACCENT, 0xFF111111);
+        resume.setOnClickListener(v -> closeMenu());
+        row(col, resume);
+
+        Button save = item(Ui.t("Salvar estado", "Save state"));
+        save.setOnClickListener(v -> { tap(KEY_SAVE); closeMenu(); });
+        Button load = item(Ui.t("Carregar estado", "Load state"));
+        File slot = new File(getExternalFilesDir(null), "saves/save0.sav");
+        boolean has = slot.isFile();
+        load.setEnabled(has);
+        load.setAlpha(has ? 1f : .45f);
+        load.setOnClickListener(v -> {
+            if (v.getTag() == null) {  // loading drops what was played since the save: ask once more
+                v.setTag(true);
+                ((Button) v).setText(Ui.t("Carregar mesmo?", "Load it?"));
+                return;
+            }
+            tap(KEY_LOAD);
+            closeMenu();
+        });
+        row(col, save, load);
+
+        Button fast = item(Ui.t("Acelerar: ", "Fast forward: ") + onOff(turbo));
+        fast.setOnClickListener(v -> { turbo = !turbo; buildMenu(); });
+        Button buzz = item(Ui.t("Vibração: ", "Vibration: ") + onOff(controls.vibrates()));
+        buzz.setOnClickListener(v -> { controls.toggleVibrate(); buildMenu(); });
+        row(col, fast, buzz);
+
+        Button alpha = item(Ui.t("Botões: ", "Buttons: ") + controls.opacity() + "%");
+        alpha.setOnClickListener(v -> { controls.cycleOpacity(); buildMenu(); });
+        Button quit = item(Ui.t("Sair", "Quit"));
+        quit.setOnClickListener(v -> finish());
+        row(col, alpha, quit);
+
+        TextView about = Ui.text(this, 13, 0xFFA3A3AB, false);
+        about.setText(Ui.t("O jogo guarda o progresso sozinho nos pontos em que o original oferece salvar. "
+                        + "\"Salvar estado\" guarda o momento exato. Versão ",
+                "The game keeps your progress where the original offers to save. "
+                        + "\"Save state\" keeps the exact moment. Version ") + BuildConfig.VERSION_NAME);
+        about.setPadding(dp(6), dp(10), dp(6), 0);
+        col.addView(about);
+        resume.requestFocus();
+    }
+
+    private static String onOff(boolean on) { return on ? Ui.t("ligado", "on") : Ui.t("desligado", "off"); }
+
+    private Button item(String label) {
+        Button b = Ui.button(this, label, 0xFF26282E, 0xFFF2F2F3);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        return b;
+    }
+
+    private void row(LinearLayout col, Button... buttons) {
+        LinearLayout row = new LinearLayout(this);
+        for (Button b : buttons) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(b, lp);
+        }
+        col.addView(row);
+    }
+
+    private int dp(float v) { return Ui.dp(this, v); }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    @Override
+    protected void onPause() {
+        if (controls != null) controls.releaseAll();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // SDL cannot start twice in one process: the next launch needs a fresh one.
+        if (game && isFinishing()) System.exit(0);
     }
 }

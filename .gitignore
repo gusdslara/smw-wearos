@@ -42,8 +42,8 @@ smw_assets.dat
 *.sfc
 *.smc
 wear/dev-local/
-wear/src/main/assets/*.dat
-!wear/src/main/assets/smw_assets.bps
+# APKs of build-with-rom.sh: they carry data from your ROM, personal use only.
+/personal/
 # Python cache
 __pycache__/
 *.pyc

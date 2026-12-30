@@ -9,12 +9,13 @@ android {
         applicationId "net.freyta.smw.wear"
         minSdkVersion 30
         targetSdkVersion 34
-        versionCode 8
-        versionName "1.0.6"
+        versionCode 9
+        versionName "1.0.7"
+        manifestPlaceholders = [updaterEnabled: rootProject.ext.updaterEnabled]
         externalNativeBuild {
             ndkBuild {
                 arguments "APP_PLATFORM=android-23"
-                abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'
+                abiFilters(*rootProject.ext.abisOr('arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'))
             }
         }
     }
@@ -27,7 +28,9 @@ android {
     }
 
     sourceSets.main {
-        java.srcDirs = ['src/main/java', '../app/src/main/java/org/libsdl/app']
+        java.srcDirs = ['src/main/java', '../app/src/main/java/org/libsdl/app', '../shared/java', '../shared/android']
+        assets.srcDirs += ['../shared/assets']
+        if (rootProject.ext.personalAssets != null) assets.srcDirs += [rootProject.ext.personalAssets]
         jniLibs.srcDir '../app/libs'
     }
 

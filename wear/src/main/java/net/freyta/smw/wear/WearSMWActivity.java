@@ -14,10 +14,10 @@ import android.view.ViewGroup;
 
 import org.libsdl.app.SDLActivity;
 
+import net.freyta.smw.rom.GameFiles;
+import net.freyta.smw.rom.SmwAssets;
+
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 
 /**
  * Atividade principal de Super Mario World para Wear OS:
@@ -110,14 +110,7 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener,
         File externalDir = getExternalFilesDir(null);
         if (externalDir == null) return;
 
-        File dat = new File(externalDir, RomInboxConfig.ASSETS_FILE);
-        new File(externalDir, RomInboxConfig.ASSETS_FILE + ".tmp").delete();  // cut install
-
-        // The game only reads smw_assets.dat; once it exists a ROM is never kept.
-        if (dat.isFile() && dat.length() > 0) {
-            new File(externalDir, "smw.sfc").delete();
-            return;
-        }
+        if (SmwAssets.ready(externalDir)) return;
 
         final ViewGroup rootView = getWindow().getDecorView().findViewById(android.R.id.content);
         if (rootView == null) return;
@@ -156,52 +149,8 @@ public class WearSMWActivity extends SDLActivity implements SensorEventListener,
     }
 
     private void setupWearFiles() {
-        if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
-            return;
-        }
-        File externalDir = getExternalFilesDir(null);
-        if (externalDir != null) {
-            File configFile = new File(externalDir, "smw.ini");
-            File savesFolder = new File(externalDir, "saves");
-            File savesRef = new File(savesFolder, "ref");
-            File playthrough = new File(externalDir, "playthrough");
-
-            savesFolder.mkdirs();
-            savesRef.mkdirs();
-            playthrough.mkdirs();
-            // Leftover from older builds that asked for the file by hand.
-            new File(externalDir, "PLACE smw_assets.dat HERE").delete();
-
-            // No build ever carries the ROM or smw_assets.dat: they only come from the player.
-            try {
-                AssetCopyUtil.copyAssetsToExternal(this, "saves/ref", savesRef.getAbsolutePath());
-
-                // Rewrite configs from older builds (their R button was mapped to the SELECT key).
-                if (configFile.exists() && !readHead(configFile).startsWith("# smw-wearos ini v2")) configFile.delete();
-                if (!configFile.exists()) {
-                    try (InputStream in = getAssets().open("smw.ini");
-                         FileOutputStream out = new FileOutputStream(configFile)) {
-                        byte[] buf = new byte[1024];
-                        int len;
-                        while ((len = in.read(buf)) > 0) {
-                            out.write(buf, 0, len);
-                        }
-                    }
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-    }
-
-    private static String readHead(File f) {
-        try (InputStream in = new java.io.FileInputStream(f)) {
-            byte[] b = new byte[32];
-            int n = in.read(b);
-            return n > 0 ? new String(b, 0, n, "UTF-8") : "";
-        } catch (IOException e) {
-            return "";
-        }
+        if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) return;
+        GameFiles.prepare(this, getExternalFilesDir(null));
     }
 
     public void inflateOverlay() {

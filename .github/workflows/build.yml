@@ -45,19 +45,21 @@ jobs:
           SMW_KEY_PASSWORD: ${{ secrets.SMW_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :wear:assembleRelease :companion:assembleRelease :app:assembleRelease
       - name: Patch carries no game data (bring your own ROM)
-        run: python3 tools/check_bps.py wear/src/main/assets/smw_assets.bps
+        run: python3 tools/check_bps.py shared/assets/smw_assets.bps
+      - name: Importer and personal-build tests (synthetic ROM)
+        run: |
+          ./gradlew --no-daemon :app:testReleaseUnitTest
+          scripts/test-personal-build.sh
       - name: Collect APKs and check for ROM data
         run: |
           mkdir -p dist
           suffix=-unsigned; [ -n "${SMW_STORE_FILE:-}" ] && suffix=
           for m in wear companion app; do
             apk=$(ls $m/build/outputs/apk/release/*.apk | head -1)
-            case $m in wear) n=watch;; companion) n=phone-companion;; app) n=phone-game;; esac
+            case $m in wear) n=watch;; companion) n=phone-companion;; app) n=phone;; esac
             cp "$apk" "dist/smw-${n}-${VERSION}${suffix}.apk"
           done
-          for f in dist/*.apk; do
-            if unzip -l "$f" | grep -Ei '\.(sfc|smc|dat)$'; then echo "::error::ROM data found in $f"; exit 1; fi
-          done
+          scripts/check-no-game-data.sh dist/*.apk
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
@@ -96,7 +98,7 @@ jobs:
           d="smw-${VERSION}-${{ matrix.name }}"
           mkdir -p "$d" dist
           if [ "$RUNNER_OS" = Windows ]; then cp build-desktop/Release/smw.exe "$d/"; else cp build-desktop/smw "$d/"; fi
-          cp app/jni/SMW_SRC/smw.ini wear/src/main/assets/smw_assets.bps "$d/"
+          cp app/jni/SMW_SRC/smw.ini shared/assets/smw_assets.bps "$d/"
           cp LICENSE THIRD_PARTY_NOTICES.md "$d/"
           cp docs/DESKTOP.md "$d/README.md"
           if [ "$RUNNER_OS" = Windows ]; then 7z a "dist/$d.zip" "$d" > /dev/null; else tar czf "dist/$d.tar.gz" "$d"; fi
@@ -128,7 +130,7 @@ jobs:
           mkdir -p Payload dist
           cp -R "$app" Payload/
           zip -qry "dist/smw-${VERSION}-ios-unsigned.ipa" Payload
-          if unzip -l dist/*.ipa | grep -Ei '\.(sfc|smc|dat)$'; then echo "::error::ROM data in ipa"; exit 1; fi
+          scripts/check-no-game-data.sh dist/*.ipa
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
@@ -144,9 +146,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      # Releases carry only what this fork adds: the Wear OS watch app and its phone companion.
-      # The phone game (upstream freyta/smw-android) and the desktop/iOS builds of the core
-      # (upstream snesrev/smw) are built above as CI checks only.
+      # Releases carry only what this fork adds: the Wear OS watch app, the phone game and the
+      # companion. The desktop/iOS builds of the core (upstream snesrev/smw) are CI checks only.
       - uses: actions/download-artifact@v4
         with:
           name: android
@@ -156,7 +157,7 @@ jobs:
           cd artifacts
           # Unsigned APKs cannot be installed; release-signed ones are attached separately
           # when the signing secret is not configured.
-          rm -f *-unsigned.apk smw-phone-game-*.apk
+          rm -f *-unsigned.apk
           if ls *.apk > /dev/null 2>&1; then sha256sum *.apk | tee SHA256SUMS.txt; fi
           ls -la
       - name: Create or update the draft release

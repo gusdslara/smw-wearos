@@ -12,7 +12,7 @@ from byo_bps import read_vint
 HEADER_MAX = 6 * 1024
 OTHER_MAX = 2560
 
-bps = open(sys.argv[1] if len(sys.argv) > 1 else "wear/src/main/assets/smw_assets.bps", "rb").read()
+bps = open(sys.argv[1] if len(sys.argv) > 1 else "shared/assets/smw_assets.bps", "rb").read()
 p = 4
 src, p = read_vint(bps, p)
 tgt, p = read_vint(bps, p)
