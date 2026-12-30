@@ -59,6 +59,7 @@ void apu_saveload(Apu *apu, SaveLoadInfo *sli) {
   spc_saveload(apu->spc, sli);
 }
 
+#ifndef SMW_NO_CPU_INTERPRETER
 bool g_debug_apu_cycles=0;
 
 void apu_cycle(Apu* apu) {
@@ -98,6 +99,7 @@ void apu_cycle(Apu* apu) {
 
   apu->cycles++;
 }
+#endif  // SMW_NO_CPU_INTERPRETER
 
 uint8_t apu_cpuRead(Apu* apu, uint16_t adr) {
   switch(adr) {

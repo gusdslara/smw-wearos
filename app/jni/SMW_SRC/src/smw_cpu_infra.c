@@ -7,6 +7,7 @@
 
 extern bool g_custom_music;
 
+#ifndef SMW_NO_CPU_INTERPRETER
 static const uint32 kPatchedCarrys_SMW[] = {
   0xFE1F,
   0xFE26,
@@ -63,11 +64,13 @@ static const uint32 kPatchedCarrys_SMW[] = {
 };
 
 static uint8 preserved_db;
+#endif  // SMW_NO_CPU_INTERPRETER
 
 static uint32 get_24(uint32 a) {
   return *(uint32*)SnesRomPtr(a) & 0xffffff;
 }
 
+#ifndef SMW_NO_CPU_INTERPRETER
 uint32 PatchBugs_SMW1(void) {
   if (FixBugHook(0xA33C) || FixBugHook(0xa358) || FixBugHook(0xA378)) {
     if (g_cpu->a == 0x0)
@@ -195,6 +198,7 @@ uint32 PatchBugs_SMW1(void) {
   }
   return 0;
 }
+#endif  // SMW_NO_CPU_INTERPRETER
 
 void SmwCpuInitialize(void) {
   g_lunar_magic = HAS_LM_FEATURE(kLmFeature_LmEnabled);
@@ -263,6 +267,7 @@ void SmwCpuInitialize(void) {
   }
 }
 
+#ifndef SMW_NO_CPU_INTERPRETER
 static void SmwFixSnapshotForCompare(Snapshot *b, Snapshot *a) {
   memcpy(&b->ram[0x0], &a->ram[0x0], 16); // temps
   memcpy(&b->ram[0x10b], &a->ram[0x10b], 0x100 - 0xb);  // stack
@@ -333,15 +338,29 @@ void SmwRunOneFrameOfGame_Emulated(void) {
   */
 }
 
+#endif  // SMW_NO_CPU_INTERPRETER
 
 const RtlGameInfo kSmwGameInfo = {
   "smw",
   kGameID_SMW,
+#ifndef SMW_NO_CPU_INTERPRETER
   kPatchedCarrys_SMW, arraysize(kPatchedCarrys_SMW),
   &PatchBugs_SMW1,
+#else
+  NULL, 0,
+  NULL,
+#endif
   &SmwCpuInitialize,
   &SmwRunOneFrameOfGame,
+#ifndef SMW_NO_CPU_INTERPRETER
   &SmwRunOneFrameOfGame_Emulated,
+#else
+  NULL,
+#endif
   &SmwDrawPpuFrame,
+#ifndef SMW_NO_CPU_INTERPRETER
   &SmwFixSnapshotForCompare,
+#else
+  NULL,
+#endif
 };

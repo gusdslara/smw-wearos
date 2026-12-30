@@ -102,6 +102,7 @@ void cpu_saveload(Cpu *cpu, SaveLoadInfo *sli) {
   cpu->spBreakpoint = 0x0;
 }
 
+#ifndef SMW_NO_CPU_INTERPRETER
 int cpu_runOpcode(Cpu* cpu) {
   cpu->cyclesUsed = 0;
   if(cpu->stopped) return 1;
@@ -2395,3 +2396,4 @@ restart:
     }
   }
 }
+#endif  // SMW_NO_CPU_INTERPRETER

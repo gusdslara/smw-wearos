@@ -86,6 +86,7 @@ void spc_saveload(Spc *spc, SaveLoadInfo *sli) {
   sli->func(sli, &spc->a, offsetof(Spc, cyclesUsed) - offsetof(Spc, a));
 }
 
+#ifndef SMW_NO_CPU_INTERPRETER
 int spc_runOpcode(Spc* spc) {
   spc->cyclesUsed = 0;
   if(spc->stopped) return 1;
@@ -1525,3 +1526,4 @@ static void spc_doOpcode(Spc* spc, uint8_t opcode) {
     }
   }
 }
+#endif  // SMW_NO_CPU_INTERPRETER

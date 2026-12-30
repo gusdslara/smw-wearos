@@ -717,12 +717,14 @@ void RtlSetUploadingApu(bool uploading) {
   RtlApuLock();
   if (g_is_uploading_apu != uploading && !g_use_my_apu_code) {
 
+#ifndef SMW_NO_CPU_INTERPRETER
     if (!uploading) {
       g_snes->apuCatchupCycles = 10000;
       snes_catchupApu(g_snes);
     } else {
       g_apu_queue_size = 0;
     }
+#endif  // SMW_NO_CPU_INTERPRETER
     g_is_uploading_apu = uploading;
   }
   RtlApuUnlock();
@@ -732,8 +734,10 @@ void RtlApuWrite(uint16 adr, uint8 val) {
   assert(adr >= APUI00 && adr <= APUI03);
 
   if (g_is_uploading_apu) {
+#ifndef SMW_NO_CPU_INTERPRETER
     //    g_snes->apuCatchupCycles = 32;
     snes_catchupApu(g_snes); // catch up the apu before writing
+#endif  // SMW_NO_CPU_INTERPRETER
     g_snes->apu->inPorts[adr & 0x3] = val;
     return;
   }
@@ -848,11 +852,13 @@ void RtlRenderAudio(int16 *audio_buffer, int samples, int channels) {
   RtlPopApuState_Locked();
 
   if (!g_use_my_apu_code) {
+#ifndef SMW_NO_CPU_INTERPRETER
     if (!g_is_uploading_apu) {
       while (g_snes->apu->dsp->sampleOffset < 534)
         apu_cycle(g_snes->apu);
       dsp_getSamples(g_snes->apu->dsp, audio_buffer, samples);
     }
+#endif  // SMW_NO_CPU_INTERPRETER
   } else {
     g_spc_player->gen_samples(g_spc_player);
     dsp_getSamples(g_spc_player->dsp, audio_buffer, samples);

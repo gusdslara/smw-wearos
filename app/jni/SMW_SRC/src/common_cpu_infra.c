@@ -8,7 +8,14 @@
 #include <time.h>
 
 enum RunMode { RM_BOTH, RM_MINE, RM_THEIRS };
+// Android builds define SMW_NO_CPU_INTERPRETER: the 65816/SPC700 interpreters only exist to run the
+// original ROM next to the C code and compare them (desktop debugging: smw <rom>). The game itself
+// always runs the C code (RM_MINE).
+#ifndef SMW_NO_CPU_INTERPRETER
 uint8 g_runmode = RM_BOTH;
+#else
+uint8 g_runmode = RM_MINE;
+#endif
 
 extern int g_got_mismatch_count;
 
@@ -22,6 +29,7 @@ bool g_use_my_apu_code = true;
 extern bool g_other_image;
 const RtlGameInfo *g_rtl_game_info;
 
+#ifndef SMW_NO_CPU_INTERPRETER
 static Snapshot g_snapshot_mine, g_snapshot_theirs, g_snapshot_before;
 static uint32 hookmode, hookcnt, hookadr;
 static uint32 hooked_func_pc;
@@ -32,11 +40,13 @@ static uint8 kPatchedCarrysOrg[1024];
 static void VerifySnapshotsEq(Snapshot *b, Snapshot *a, Snapshot *prev);
 static void MakeSnapshot(Snapshot *s);
 static void RestoreSnapshot(Snapshot *s);
+#endif  // SMW_NO_CPU_INTERPRETER
 
 uint8_t *SnesRomPtr(uint32 v) {
   return (uint8 *)RomPtr(v);
 }
 
+#ifndef SMW_NO_CPU_INTERPRETER
 bool ProcessHook(uint32 v) {
   uint8_t *rombyte = SnesRomPtr(v);
   switch (hookmode) {
@@ -242,6 +252,7 @@ static void FixupCarry(uint32 addr) {
   *SnesRomPtr(addr) = 0;
 }
   
+#endif  // SMW_NO_CPU_INTERPRETER
 Snes *SnesInit(const uint8 *data, int data_size) {
   g_my_ppu = ppu_init();
   ppu_reset(g_my_ppu);
@@ -251,6 +262,7 @@ Snes *SnesInit(const uint8 *data, int data_size) {
   g_dma = g_snes->dma;
   g_use_my_apu_code = (g_runmode != RM_THEIRS);
 
+#ifndef SMW_NO_CPU_INTERPRETER
   if (data_size != 0 && g_runmode != RM_MINE) {
     bool loaded = snes_loadRom(g_snes, data, data_size);
     if (!loaded) {
@@ -274,6 +286,7 @@ Snes *SnesInit(const uint8 *data, int data_size) {
     snes_reset(g_snes, true); // reset after loading
     PatchBugs(1, 0);
   } else {
+#endif  // SMW_NO_CPU_INTERPRETER
     g_runmode = RM_MINE;
     g_snes->cart->ramSize = 2048;
     g_snes->cart->ram = calloc(1, 2048);
@@ -281,7 +294,9 @@ Snes *SnesInit(const uint8 *data, int data_size) {
     g_rtl_game_info->initialize();
     ppu_reset(g_snes->ppu);
     dma_reset(g_snes->dma);
+#ifndef SMW_NO_CPU_INTERPRETER
   }
+#endif
 
   g_sram = g_snes->cart->ram;
   g_sram_size = g_snes->cart->ramSize;
@@ -291,6 +306,7 @@ Snes *SnesInit(const uint8 *data, int data_size) {
   return g_snes;
 }
 
+#ifndef SMW_NO_CPU_INTERPRETER
 void SaveBugSnapshot() {
   if (!g_debug_flag && g_got_mismatch_count == 0) {
     char buffer[64];
@@ -353,21 +369,26 @@ getout:
   if (g_got_mismatch_count)
     g_got_mismatch_count--;
 }
+#endif  // SMW_NO_CPU_INTERPRETER
 
 void RtlRunFrameCompare() {
   g_use_my_apu_code = (g_runmode != RM_THEIRS);
 
+#ifndef SMW_NO_CPU_INTERPRETER
   if (g_runmode == RM_THEIRS) {
     g_ppu = g_snes->ppu;
     g_snes->runningWhichVersion = 1;
     g_rtl_game_info->run_frame_emulated();
     g_snes->runningWhichVersion = 0;
   } else if (g_runmode == RM_MINE) {
+#endif  // SMW_NO_CPU_INTERPRETER
     g_ppu = g_my_ppu;
     g_snes->runningWhichVersion = 2;
     g_rtl_game_info->run_frame();
     g_snes->runningWhichVersion = 0;
+#ifndef SMW_NO_CPU_INTERPRETER
   } else {
     RunOneFrameOfGame_Both();
   }
+#endif
 }

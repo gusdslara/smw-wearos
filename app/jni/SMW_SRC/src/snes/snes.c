@@ -177,6 +177,7 @@ void snes_handle_pos_stuff(Snes *snes) {
 
 #define IS_ADR(x) (x == 0xfffff)
 
+#ifndef SMW_NO_CPU_INTERPRETER
 void snes_runCpu(Snes *snes) {
   uint32_t pc = snes->cpu->k << 16 | snes->cpu->pc;
 
@@ -201,6 +202,7 @@ void snes_catchupApu(Snes* snes) {
   }
   snes->apuCatchupCycles -= (double) catchupCycles;
 }
+#endif  // SMW_NO_CPU_INTERPRETER
 
 uint8_t snes_readBBus(Snes* snes, uint8_t adr) {
   if(adr < 0x40) {
@@ -210,8 +212,10 @@ uint8_t snes_readBBus(Snes* snes, uint8_t adr) {
 //    assert(0);
     if (!g_is_uploading_apu)
       return 0;
+#ifndef SMW_NO_CPU_INTERPRETER
     snes->apuCatchupCycles = 32;
     snes_catchupApu(snes); // catch up the apu before reading
+#endif
     return snes->apu->outPorts[adr & 0x3];
   }
   if(adr == 0x80) {

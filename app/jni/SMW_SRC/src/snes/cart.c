@@ -84,7 +84,9 @@ static uint8_t cart_readLorom(Cart* cart, uint8_t bank, uint16_t adr) {
     return cart->rom[((bank << 15) | (adr & 0x7fff)) & (cart->romSize - 1)];
   }
   printf("While trying to read from 0x%x\n", bank << 16 | adr);
+#ifndef SMW_NO_CPU_INTERPRETER
   DumpCpuHistory();
+#endif
   Die("The game crashed in cart_readLorom");
   return 0;
 }
