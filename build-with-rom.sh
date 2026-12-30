@@ -132,7 +132,7 @@ if [[ "$TARGET" != phone ]]; then tasks+=(:wear:assembleRelease); kinds+=(watch)
 say "Building: ${kinds[*]} ($abis). The first build takes several minutes."
 clean_outputs() { rm -rf "$ROOT"/{app,wear}/build/outputs/apk/release "$ROOT"/{app,wear}/build/intermediates/{assets,compressed_assets}; }
 clean_outputs
-(cd "$ROOT" && ANDROID_HOME="$SDK" ./gradlew --console=plain --max-workers="${SMW_JOBS:-4}" "${tasks[@]}" \
+(cd "$ROOT" && ANDROID_HOME="$SDK" ./gradlew --no-daemon --console=plain --max-workers="${SMW_JOBS:-4}" "${tasks[@]}" \
     "-PpersonalAssets=$WORK/assets" "-Pabis=$abis") >"$WORK/gradle.log" 2>&1 ||
     { grep -E 'error:|FAILURE|What went wrong|^> ' "$WORK/gradle.log" | tail -20 >&2; die "the build failed (log: $WORK/gradle.log)"; }
 for k in "${kinds[@]}"; do

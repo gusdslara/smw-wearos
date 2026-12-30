@@ -68,6 +68,6 @@ if [[ "${1:-}" == --apk ]]; then
     listing="$(unzip -l "$apk")"
     grep -q 'assets/smw_assets.dat' <<<"$listing" && ok "assets inside" || bad "assets missing"
     ! grep -q 'armeabi-v7a' <<<"$listing" && ok "only the ABI asked for" || bad "extra ABI"
-    rm -f "$apk"
+    if [[ -z "${KEEP:-}" ]]; then rm -f "$apk"; fi
 fi
 [[ $fails -eq 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
