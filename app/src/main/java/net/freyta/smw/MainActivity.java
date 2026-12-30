@@ -39,6 +39,7 @@ public class MainActivity extends SDLActivity implements PhoneControls.Host {
 
     private PhoneControls controls;
     private FrameLayout menu;
+    private int controlsBeforeMenu;
     private boolean turbo;
     private boolean game;
 
@@ -171,6 +172,8 @@ public class MainActivity extends SDLActivity implements PhoneControls.Host {
         controls.releaseAll();
         if (turbo) onNativeKeyUp(KEY_TURBO);
         tap(KEY_PAUSE);
+        controlsBeforeMenu = controls.getVisibility();
+        controls.setVisibility(View.INVISIBLE);
         menu = new FrameLayout(this);
         menu.setBackgroundColor(0xD9000000);
         menu.setOnClickListener(v -> closeMenu());
@@ -181,6 +184,7 @@ public class MainActivity extends SDLActivity implements PhoneControls.Host {
     private void closeMenu() {
         if (menu == null) return;
         ((ViewGroup) menu.getParent()).removeView(menu);
+        controls.setVisibility(controlsBeforeMenu);
         menu = null;
         tap(KEY_PAUSE);
         if (turbo) onNativeKeyDown(KEY_TURBO);
