@@ -17,7 +17,7 @@
 PC, go to the original. Our version adds:
 
 - a **Wear OS front end**: two touch layouts for round screens, crown support and a jump by flicking your wrist;
-- **32-bit and 64-bit** apps for watch and phone, with a new touch pad and menu on the phone;
+- a **new phone app**, with its own touch pad and menu;
 - **ROM import on the device**: pick your ROM and play, with no tools on a computer;
 - **ROM transfer to the watch** by QR code, by the watch's own network, or from a phone companion app.
 
