@@ -1,17 +1,31 @@
 <h1 align="center">Super Mario World for Wear OS</h1>
 
 <p align="center">
-  A native port of the <a href="https://github.com/snesrev/smw">snesrev/smw</a> C reimplementation of
-  <em>Super Mario World</em> (SNES) to <b>Wear OS smartwatches</b> and <b>Android phones</b>, with a
-  companion app to send your ROM from the phone to the watch.
+  <em>Super Mario World</em> (SNES) as native code on <b>Wear OS smartwatches</b> and <b>Android phones</b>,
+  running the <a href="https://github.com/snesrev/smw">snesrev/smw</a> C reimplementation.
 </p>
 
 <p align="center">
   <a href="https://github.com/gusdslara/smw-wearos/actions/workflows/build.yml"><img alt="Build" src="https://github.com/gusdslara/smw-wearos/actions/workflows/build.yml/badge.svg"></a>
   <a href="https://github.com/gusdslara/smw-wearos/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gusdslara/smw-wearos?sort=semver"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <img alt="Platform: Wear OS" src="https://img.shields.io/badge/platform-Wear%20OS-555">
+  <img alt="Platforms: Wear OS and Android" src="https://img.shields.io/badge/platform-Wear%20OS%20%7C%20Android-555">
 </p>
+
+**This is a fork of [smw-android](https://github.com/freyta/smw-android) by freyta**, an Android port of
+[smw](https://github.com/snesrev/smw) by snesrev. The reimplementation of the game is snesrev's: for that, and for
+PC, go to the original. Our version adds:
+
+- a **Wear OS front end**: two touch layouts for round screens, crown support and a jump by flicking your wrist;
+- **32-bit and 64-bit** apps for watch and phone, with a new touch pad and menu on the phone;
+- **ROM import on the device**: pick your ROM and play, with no tools on a computer;
+- **ROM transfer to the watch** by QR code, by the watch's own network, or from a phone companion app.
+
+> **Bring your own ROM.** We do not host, include, send or link to ROMs. You need your own legally obtained copy of
+> *Super Mario World (USA)*; its graphics, levels and music are read from your file. See [Legal](#legal).
+
+**How the game runs:** native code, not an emulator. The game's logic was rewritten in C and is compiled into the app;
+the SNES picture and sound chips are reproduced by snesrev/smw's own code.
 
 <p align="center">
   <img src="docs/watch_smw_jump_demo.png" alt="Super Mario World running on a Wear OS watch, with the rim controls and the wrist-flick jump" width="720">
@@ -23,9 +37,6 @@
   <img src="docs/screenshots/08_running.png" width="160" alt="Running through a level">
   <img src="docs/screenshots/10_jump.png" width="160" alt="Jumping">
 </p>
-
-> **No game data is included.** Every build needs your own legally obtained copy of
-> *Super Mario World (USA)*. See [Legal](#legal).
 
 ## Downloads
 
@@ -74,7 +85,8 @@ public APK signed with a different key.
 
 ## Wear OS
 
-Tested on Galaxy Watch and Pixel Watch class devices (round screens).
+Made for round screens. Tested on a Galaxy Watch (SM-L300, 32-bit Wear OS 6, in versions 1.0.1 and 1.0.4) and on the
+Wear OS emulator. Not tested on a Pixel Watch or on a physical 64-bit watch.
 
 Two control modes. Swipe up from the bottom edge (or hold the top centre) to open the menu:
 switch the mode, change the zoom, turn the wrist jump on or off, or press `SELECT`. The game pauses while the menu is open,
@@ -179,8 +191,9 @@ compare the C code with the original. The Android builds define `SMW_NO_CPU_INTE
 ## Credits
 
 - [snesrev/smw](https://github.com/snesrev/smw): the C reimplementation of Super Mario World this port runs (MIT).
-- [freyta/smw-android](https://github.com/freyta/smw-android): the original Android port this repository is forked from
-  (credited to Waterdish and yeticarus).
+- [freyta/smw-android](https://github.com/freyta/smw-android): the original Android port this repository is forked from.
+  It credits [Waterdish's zelda3-android](https://github.com/Waterdish/zelda3-android) for the base and
+  [yeticarus](https://github.com/yeticarus) for the touch screen code.
 - [SDL](https://www.libsdl.org/) (zlib license), [ZXing](https://github.com/zxing/zxing) (Apache-2.0) and the
   other components listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -191,4 +204,6 @@ and related names are trademarks of Nintendo. The apps contain re-implemented ga
 graphics, music or other game data**; you need your own legally obtained copy of the game to play.
 Do not open issues asking for ROMs.
 
-The source code is released under the [MIT license](LICENSE).
+The code of snesrev/smw and our additions are released under the [MIT license](LICENSE). The original Android wrapper by
+freyta has no licence file, so the MIT license here does not speak for it. Third-party components keep their own licenses
+([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
